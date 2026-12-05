@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Replaced typer with cyclopts as the CLI framework, keeping the same calling commands and parameters
+- Minimum supported Python version is now 3.11, as 3.10 is EOL
+- The `--with-summary`, `--with-failed`, `--with-skipped` and `--with-passed` options (and their `--without-*`
+  counterparts) now have distinct short flags: `-s`/`-S`, `-f`/`-F`, `-k`/`-K` and `-p`/`-P`. Previously all four
+  options shared `-f`/`-F`, which made those short flags unusable
+- Added a `--version` flag
+- Passing an on/off flag more than once, in any of its forms (_e.g._ `--with-failed --without-failed`), is now an
+  error. Previously the last occurrence would take precedence
+
+### Fixed
+- Crash at startup with typer 0.29.0 or later ([#121](https://github.com/OSGeo/ogc-cite-runner/issues/121))
+- `execute-test-suite --suite-input` failing with `2 values are required` on typer 0.26.0 or later
+- `click` was imported without being declared as a dependency. ogc-cite-runner no longer uses click
+- `execute-test-suite` crashing when called without any `--suite-input`
+
 
 ## [v0.3.4] - 2026-09-27
 

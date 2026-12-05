@@ -9,7 +9,7 @@ ogc-cite-runner is implemented in Python.
 
 The standalone application depends on the following third-party projects:
 
-- [typer:material-open-in-new:]{: target="blank_" } for CLI commands
+- [cyclopts:material-open-in-new:]{: target="blank_" } for CLI commands
 - [pydantic:material-open-in-new:]{: target="blank_" } for models
 - [jinja:material-open-in-new:]{: target="blank_" } for output format templates
 - [httpx:material-open-in-new:]{: target="blank_" } for making network requests
@@ -179,5 +179,5 @@ which is set up to run whenever a new tag named `v*` is pushed to the repository
 [pre-commit:material-open-in-new:]: https://pre-commit.com/
 [pydantic:material-open-in-new:]: https://docs.pydantic.dev/latest/
 [teamengine's web API:material-open-in-new:]: https://opengeospatial.github.io/teamengine/users.html
-[typer:material-open-in-new:]: https://typer.tiangolo.com/
+[cyclopts:material-open-in-new:]: https://cyclopts.readthedocs.io/
 [uv:material-open-in-new:]: https://docs.astral.sh/uv/
