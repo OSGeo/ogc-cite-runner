@@ -248,12 +248,24 @@ When run as a GitHub action, ogc-cite-runner expects the following inputs to be 
     either `'true'` or `'false'` everything will work as intended.
 
 
+### `artifact_name`
+
+- **Required**: No (defaults to `execution-results-{test_suite_identifier}`)
+- **Description**: Name of the [workflow artifacts:material-open-in-new:]{: target="blank_" } where the execution
+  results are stored (see the [results](#results) section below).
+
+!!! note
+
+    Artifact names must be unique within a workflow run. If you run the same test suite more than once in the same
+    workflow run (for example, against several servers, or in a matrix job that does not vary the test suite), give
+    each invocation a different `artifact_name`, otherwise the artifact upload will fail.
+
 
 ## Outputs
 
-The ogc-cite-runner GitHub Action will provide a single output, which is a full report of the test suite results.
-Additionally, as mentioned below in the [results](#results) section, it also provides the generated execution
-reports as GitHub artifacts.
+The ogc-cite-runner GitHub Action provides a full report of the test suite results as an output. Additionally, as
+mentioned below in the [results](#results) section, it also stores the generated execution reports as a GitHub
+artifact, and provides outputs that identify that artifact.
 
 
 ### json_report
@@ -280,6 +292,26 @@ workflow steps to verify suite execution. As an example of further processing, y
 
 [ogc-cite-runner's own testing workflow:material-open-in-new:]{: target="blank_" } has an additional example of using
 the action's output and passing it to another command for further processing.
+
+
+### artifact_name
+
+Name of the workflow artifact where the execution results are stored. This is either the value of the
+[artifact_name](#artifact_name) input or, if that input is not set, `execution-results-{test_suite_identifier}`.
+
+
+### artifact_id
+
+ID of the workflow artifact where the execution results are stored. It can be used with the
+[GitHub REST API for artifacts:material-open-in-new:]{: target="blank_" }, or with the `artifact-ids` input of
+[actions/download-artifact:material-open-in-new:]{: target="blank_" }.
+
+
+### artifact_url
+
+URL for downloading the workflow artifact where the execution results are stored. Downloading from this URL requires
+being authenticated with GitHub.
+
 
 ## Usage examples
 
@@ -420,7 +452,8 @@ The ogc-cite-runner GitHub action stores both:
 - Parsed suite results, in Markdown format.
 
 These results are saved as [workflow artifacts:material-open-in-new:]{: target="blank_" } and are available for
-download for further processing.
+download for further processing. The artifact is named `execution-results-{test_suite_identifier}` by default, which
+can be changed with the [artifact_name](#artifact_name) input.
 
 Additionally, ogc-cite-runner also adds the contents of the parsed Markdown file as the job summary, making
 them directly visible in the GitHub workflow run overview page:
@@ -442,6 +475,8 @@ Furthermore, the full suite execution results are also shown in the job logs:
 
     However, the results shown on the job logs always include the full results.
 
+[GitHub REST API for artifacts:material-open-in-new:]: https://docs.github.com/en/rest/actions/artifacts
+[actions/download-artifact:material-open-in-new:]: https://github.com/actions/download-artifact
 [workflow artifacts:material-open-in-new:]: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/storing-and-sharing-data-from-a-workflow#about-workflow-artifacts
 
 
@@ -454,10 +489,13 @@ Furthermore, the full suite execution results are also shown in the job logs:
 The GitHub action is implemented as a [composite action:material-open-in-new:]{: target="blank_" } in which the most
 relevant steps consist of calling ogc-cite-runner as a standalone CLI application. Brief overview of the execution flow:
 
-1. Install uv and set up Python
-2. Install ogc-cite-runner
-3. If needed, start a TeamEngine docker container
-4. Run ogc-cite-runner multiple times
+1. Create a private working directory under `$RUNNER_TEMP`, unique to this invocation of the action, and copy the
+   action's source code into it. Everything the action installs or writes goes into this directory
+2. Set up Python and install uv into a private virtual environment
+3. Install ogc-cite-runner
+4. If needed, start a TeamEngine docker container. The container gets a unique name and is published on an
+   ephemeral port on `localhost`
+5. Run ogc-cite-runner multiple times
 
     1. The first execution is where the test suite is actually run. The ogc-cite-runner
        `execute-test-suite-from-github-actions` CLI command is invoked with the `--output-format raw` flag
@@ -491,11 +529,17 @@ relevant steps consist of calling ogc-cite-runner as a standalone CLI applicatio
        flag. The contents of the Markdown report are generated in accordance with the values of the
        action's `with_failed`, `with_skipped` and `with_passed` input values.
 
-5. Store both the raw execution result and the generated Markdown report as GitHub job artifacts, making them available
+6. Store both the raw execution result and the generated Markdown report as GitHub job artifacts, making them available
    for download
-6. If needed, stop the previously started TeamEngine container
-7. Finally, set the action exit code. This is done by retrieving the exit code that had been stored in 4.2 and using it
-   to set the overall action exit code.
+7. If needed, stop the previously started TeamEngine container
+8. Finally, set the action exit code. This is done by retrieving the exit code that had been stored in 5.2 and using it
+   to set the overall action exit code. A notice or warning annotation with the test suite result (as given by the
+   `passed` field of the JSON report) is also added, regardless of the value of the `exit_with_error` input.
+
+The action is designed not to have side effects on the job that calls it: it does not modify `PATH` or any
+environment variables seen by later steps, it does not write any files outside its private working directory (other
+than the job summary and the artifact) and its TeamEngine container does not clash with other containers. This
+means it can safely be used more than once in the same job.
 
 
 [ogc-cite-runner's own testing workflow:material-open-in-new:]: https://github.com/OSGeo/ogc-cite-runner/tree/main/.github/workflows/test-action.yaml
