@@ -130,7 +130,9 @@ runs:
         echo "UV=${WORK_DIR}/uv/bin/uv" >> "${GITHUB_OUTPUT}"
     - name: "Install ogc-cite-runner"
       env:
-        SETUPTOOLS_SCM_PRETEND_VERSION: ${{ github.action_ref == 'main' && 'v0.0.0.dev' || github.action_ref }}
+        # The action's source is copied without its .git directory, so the version cannot be detected from git and must
+        # always be provided. github.action_ref is empty when the action is used from a local path (`uses: ./`)
+        SETUPTOOLS_SCM_PRETEND_VERSION: ${{ github.action_ref != 'main' && github.action_ref || 'v0.0.0.dev' }}
         UV: ${{ steps.install_uv.outputs.UV }}
         UV_PYTHON: ${{ steps.setup_python.outputs.python-path }}
         UV_CACHE_DIR: ${{ runner.temp }}/ogc-cite-runner-uv-cache
