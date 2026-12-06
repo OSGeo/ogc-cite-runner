@@ -19,7 +19,15 @@ specifies `uses: OSGEO/ogc-cite-runner@<version>` and provide execution paramete
 
 !!! tip
 
-    As a good practice, ensure you pin to a specific ogc-cite-runner version.
+    As a good practice, ensure you pin to a specific ogc-cite-runner version. You can reference either a version
+    tag or, for stronger guarantees, the full-length commit SHA of a release (which, unlike a tag, cannot be moved),
+    optionally with a comment noting the version:
+
+    ```yaml
+    uses: OSGeo/ogc-cite-runner@<full-length-commit-sha> # v0.3.5
+    ```
+
+    Tools like [Dependabot:material-open-in-new:]{: target="blank_" } can keep such SHA references up to date.
 
 
 !!! tip
@@ -477,6 +485,7 @@ Furthermore, the full suite execution results are also shown in the job logs:
 
 [GitHub REST API for artifacts:material-open-in-new:]: https://docs.github.com/en/rest/actions/artifacts
 [actions/download-artifact:material-open-in-new:]: https://github.com/actions/download-artifact
+[Dependabot:material-open-in-new:]: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot
 [workflow artifacts:material-open-in-new:]: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/storing-and-sharing-data-from-a-workflow#about-workflow-artifacts
 
 
@@ -492,7 +501,9 @@ relevant steps consist of calling ogc-cite-runner as a standalone CLI applicatio
 1. Create a private working directory under `$RUNNER_TEMP`, unique to this invocation of the action, and copy the
    action's source code into it. Everything the action installs or writes goes into this directory
 2. Set up Python and install uv into a private virtual environment
-3. Install ogc-cite-runner
+3. Install ogc-cite-runner. Its version is detected from the `.git_archival.txt` file, which GitHub fills in when it
+   creates the archive of the action's repository that the runner downloads. This means the version is correct
+   regardless of whether the action is referenced by a tag, a branch or a commit SHA
 4. If needed, start a TeamEngine docker container. The container gets a unique name and is published on an
    ephemeral port on `localhost`
 5. Run ogc-cite-runner multiple times

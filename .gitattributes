@@ -1,0 +1,4 @@
+# Fill in .git_archival.txt when GitHub (or `git archive`) creates an archive of the repository. This lets
+# hatch-vcs/setuptools-scm detect the version of ogc-cite-runner without a .git directory, for example when the GitHub
+# action is used by referencing a commit SHA
+.git_archival.txt export-subst
