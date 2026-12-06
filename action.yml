@@ -58,11 +58,27 @@ inputs:
     required: false
     default: "true"
     description: Whether the action exits with an error if the test suite execution shows a result of failed.
+  artifact_name:
+    required: false
+    default: ""
+    description: >
+      Name of the workflow artifact where execution results are stored. Defaults to
+      `execution-results-{test_suite_identifier}`. Artifact names must be unique within a workflow run, so set this
+      when running the same test suite more than once in a workflow run (e.g. against several servers).
 
 outputs:
   json_report:
     description: "Full test suite execution result as JSON"
     value: '${{ steps.run_cite_runner.outputs.JSON_REPORT }}'
+  artifact_name:
+    description: "Name of the workflow artifact where execution results are stored"
+    value: '${{ steps.prepare.outputs.ARTIFACT_NAME }}'
+  artifact_id:
+    description: "ID of the workflow artifact where execution results are stored"
+    value: '${{ steps.upload_results.outputs.artifact-id }}'
+  artifact_url:
+    description: "Download URL of the workflow artifact where execution results are stored"
+    value: '${{ steps.upload_results.outputs.artifact-url }}'
 
 runs:
   using: 'composite'
@@ -71,37 +87,66 @@ runs:
   # This prevents script injection, since ${{ }} expressions are expanded textually before the shell runs,
   # while environment variable expansion treats values as data rather than code.
   steps:
-    - name: "Add action path to the global path"
-      shell: bash
-      run: echo "${{ github.action_path }}" >> ${GITHUB_PATH}
-    - name: "normalize action path"
-      id: normalize_action_path
+    # This action must not have side effects on the calling job. For this reason:
+    # - The Python interpreter is not added to the job environment (update-environment: false)
+    # - uv is installed into a private venv rather than via astral-sh/setup-uv, which unconditionally exports some UV_*
+    #   environment variables to the job
+    # - The paths of the interpreter, uv and its cache dir are passed only to the steps that need them, via `env:`
+    # - Nothing is written to the action's own directory (which, when the action is used with `uses: ./`, is the
+    #   caller's workspace). The action's source is copied to a private working directory under RUNNER_TEMP, unique to
+    #   each invocation of the action, and everything is installed and written there
+    # - The teamengine container gets a unique name and is published on an ephemeral localhost port, so it does not
+    #   clash with the caller's containers or with other invocations of this action in the same job
+    - name: "Prepare working directory"
+      id: prepare
+      env:
+        ARTIFACT_NAME_INPUT: ${{ inputs.artifact_name }}
+        TEST_SUITE_ID: ${{ inputs.test_suite_identifier }}
       shell: "bash"
       run: |
-        echo "ACTION_NORMALIZED_PATH=$(realpath -m ${{ github.action_path }})" >> "${GITHUB_OUTPUT}"
-    - name: "Install uv"
-      uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
-      with:
-        version: "0.6.13"
-        enable-cache: true
-        cache-dependency-glob: "${{ steps.normalize_action_path.outputs.ACTION_NORMALIZED_PATH }}/uv.lock"
+        WORK_DIR="$(mktemp --directory "${RUNNER_TEMP}/ogc-cite-runner.XXXXXXXX")"
+        mkdir "${WORK_DIR}/source"
+        tar --directory "${{ github.action_path }}" --exclude=./.git --exclude=./.venv --create --file - . \
+          | tar --directory "${WORK_DIR}/source" --extract --file -
+        echo "WORK_DIR=${WORK_DIR}" >> "${GITHUB_OUTPUT}"
+        echo "TEAMENGINE_CONTAINER_NAME=ogc-cite-runner-teamengine-${WORK_DIR##*.}" >> "${GITHUB_OUTPUT}"
+        echo "ARTIFACT_NAME=${ARTIFACT_NAME_INPUT:-execution-results-${TEST_SUITE_ID}}" >> "${GITHUB_OUTPUT}"
     - name: "Set up Python"
+      id: setup_python
       uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
       with:
-        python-version-file: "${{ github.action_path }}/pyproject.toml"
-    - name: "Install ogc-cite-runner"
+        python-version-file: "${{ github.action_path }}/.python-version"
+        update-environment: false
+    - name: "Install uv"
+      id: install_uv
       env:
-#        GITHUB_CONTEXT: ${{ toJSON(github) }}
-#        ENV_CONTEXT: ${{ toJSON(env) }}
-        SETUPTOOLS_SCM_PRETEND_VERSION: ${{ github.action_ref == 'main' && 'v0.0.0.dev' || github.action_ref }}
+        PYTHON: ${{ steps.setup_python.outputs.python-path }}
+        UV_VERSION: "0.13.13"
+        WORK_DIR: ${{ steps.prepare.outputs.WORK_DIR }}
       shell: "bash"
       run: |
-        cd ${{ github.action_path }}
-        uv sync --frozen
+        "${PYTHON}" -m venv "${WORK_DIR}/uv"
+        "${WORK_DIR}/uv/bin/python" -m pip install --quiet --no-cache-dir --disable-pip-version-check "uv==${UV_VERSION}"
+        echo "UV=${WORK_DIR}/uv/bin/uv" >> "${GITHUB_OUTPUT}"
+    - name: "Install ogc-cite-runner"
+      env:
+        # The action's source is copied without its .git directory, so the version cannot be detected from git and must
+        # always be provided. github.action_ref is empty when the action is used from a local path (`uses: ./`)
+        SETUPTOOLS_SCM_PRETEND_VERSION: ${{ github.action_ref != 'main' && github.action_ref || 'v0.0.0.dev' }}
+        UV: ${{ steps.install_uv.outputs.UV }}
+        UV_PYTHON: ${{ steps.setup_python.outputs.python-path }}
+        UV_CACHE_DIR: ${{ runner.temp }}/ogc-cite-runner-uv-cache
+        WORK_DIR: ${{ steps.prepare.outputs.WORK_DIR }}
+      shell: "bash"
+      run: |
+        cd "${WORK_DIR}/source"
+        "${UV}" sync --frozen --no-default-groups
     - name: "Start TEAM engine container"
+      id: start_teamengine
       if: ${{ !inputs.teamengine_url }}
       env:
         USE_PRODUCTION_IMAGE: ${{ inputs.use_production_ogccite_teamengine_docker_image }}
+        CONTAINER_NAME: ${{ steps.prepare.outputs.TEAMENGINE_CONTAINER_NAME }}
       shell: "bash"
       run: |
         if [ "$USE_PRODUCTION_IMAGE" = "true" ]; then
@@ -112,88 +157,118 @@ runs:
         docker run \
           --detach \
           --rm \
-          --name teamengine \
+          --name "${CONTAINER_NAME}" \
           --add-host=host.docker.internal:host-gateway \
-          --publish 9080:8080 \
+          --publish 127.0.0.1::8080 \
           ${TEAMENGINE_IMAGE}
+        HOST_PORT="$(docker port "${CONTAINER_NAME}" 8080/tcp | head -n 1)"
+        echo "TEAMENGINE_HOST_PORT=${HOST_PORT##*:}" >> "${GITHUB_OUTPUT}"
     - name: "Run ogc-cite-runner"
       id: "run_cite_runner"
       env:
         TEAMENGINE_URL_INPUT: ${{ inputs.teamengine_url }}
+        TEAMENGINE_HOST_PORT: ${{ steps.start_teamengine.outputs.TEAMENGINE_HOST_PORT }}
         USE_PRODUCTION_IMAGE: ${{ inputs.use_production_ogccite_teamengine_docker_image }}
         NETWORK_TIMEOUT: ${{ inputs.network_timeout_seconds }}
         TEST_SUITE_ID: ${{ inputs.test_suite_identifier }}
         TEAMENGINE_USERNAME: ${{ inputs.teamengine_username }}
         TEAMENGINE_PASSWORD: ${{ inputs.teamengine_password }}
         TEST_SESSION_ARGS: ${{ inputs.test_session_arguments }}
+        UV: ${{ steps.install_uv.outputs.UV }}
+        UV_PYTHON: ${{ steps.setup_python.outputs.python-path }}
+        UV_CACHE_DIR: ${{ runner.temp }}/ogc-cite-runner-uv-cache
+        WORK_DIR: ${{ steps.prepare.outputs.WORK_DIR }}
       shell: "bash --noprofile --norc -o pipefail {0}"
       run: |
-        cd ${{ github.action_path }}
-        RAW_PATH=raw-result.xml
+        cd "${WORK_DIR}/source"
+        RAW_PATH="${WORK_DIR}/raw-result.xml"
         if [ -n "$TEAMENGINE_URL_INPUT" ]; then
           TEAMENGINE_URL="$TEAMENGINE_URL_INPUT"
         elif [ "$USE_PRODUCTION_IMAGE" = "true" ]; then
-          TEAMENGINE_URL="http://localhost:9080/teamengine"
+          TEAMENGINE_URL="http://localhost:${TEAMENGINE_HOST_PORT}/teamengine"
         else
-          TEAMENGINE_URL="http://localhost:9080/te2"
+          TEAMENGINE_URL="http://localhost:${TEAMENGINE_HOST_PORT}/te2"
         fi
         read -ra session_args <<< "$TEST_SESSION_ARGS"
-        uv run ogc-cite-runner \
+        "${UV}" run --no-sync ogc-cite-runner \
             --network-timeout="$NETWORK_TIMEOUT" \
             execute-test-suite-from-github-actions \
             "$TEAMENGINE_URL" \
             "$TEST_SUITE_ID" \
             --output-format=raw \
-            "${session_args[@]}" 1> ${RAW_PATH}
+            "${session_args[@]}" 1> "${RAW_PATH}"
         if [ $? -ne 0 ]; then
             echo "Unable to use TeamEngine to execute test suite $TEST_SUITE_ID with arguments $TEST_SESSION_ARGS"
             exit 1
         fi
-        echo "RAW_RESULT_OUTPUT_PATH=${{ steps.normalize_action_path.outputs.ACTION_NORMALIZED_PATH }}/${RAW_PATH}" >> "${GITHUB_OUTPUT}"
+        echo "RAW_RESULT_OUTPUT_PATH=${RAW_PATH}" >> "${GITHUB_OUTPUT}"
         echo "::group::ogc-cite-runner suite execution results"
-        uv run ogc-cite-runner parse-result \
+        "${UV}" run --no-sync ogc-cite-runner parse-result \
             --output-format console \
             ${{ fromJSON(inputs.exit_with_error) && '--exit-with-error \' || '--exit-without-error \'}}
             --with-summary \
             --with-failed \
             --with-skipped \
             --with-passed \
-            ${RAW_PATH}
+            "${RAW_PATH}"
         echo "CITE_RUNNER_EXIT_CODE=$?" >> "${GITHUB_OUTPUT}"
         echo "::endgroup::"
-        MARKDOWN_PATH=test-result.md
-        uv run ogc-cite-runner parse-result \
+        MARKDOWN_PATH="${WORK_DIR}/test-result.md"
+        "${UV}" run --no-sync ogc-cite-runner parse-result \
             --output-format markdown \
             --with-summary \
             ${{ fromJSON(inputs.with_failed) && '--with-failed \' || '--without-failed \'}}
             ${{ fromJSON(inputs.with_skipped) && '--with-skipped \' || '--without-skipped \'}}
             ${{ fromJSON(inputs.with_passed) && '--with-passed \' || '--without-passed \'}}
-            ${RAW_PATH} 1> ${MARKDOWN_PATH}
-        cat ${MARKDOWN_PATH} >> ${GITHUB_STEP_SUMMARY}
-        echo "MARKDOWN_RESULT_OUTPUT_PATH=${{ steps.normalize_action_path.outputs.ACTION_NORMALIZED_PATH }}/${MARKDOWN_PATH}" >> "${GITHUB_OUTPUT}"
-        echo "JSON_REPORT=$(uv run ogc-cite-runner parse-result \
+            "${RAW_PATH}" 1> "${MARKDOWN_PATH}"
+        cat "${MARKDOWN_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+        echo "MARKDOWN_RESULT_OUTPUT_PATH=${MARKDOWN_PATH}" >> "${GITHUB_OUTPUT}"
+        JSON_REPORT="$("${UV}" run --no-sync ogc-cite-runner parse-result \
             --output-format json \
-            ${RAW_PATH}
-        )" >> "${GITHUB_OUTPUT}"
+            "${RAW_PATH}"
+        )"
+        echo "JSON_REPORT=${JSON_REPORT}" >> "${GITHUB_OUTPUT}"
+        # The suite result is recorded separately from CITE_RUNNER_EXIT_CODE, which is always zero when the
+        # exit_with_error input is false, regardless of whether the suite passed
+        SUITE_PASSED="$("${UV}" run --no-sync python -c \
+            'import json, sys; print(str(json.load(sys.stdin)["passed"]).lower())' <<< "${JSON_REPORT}"
+        )"
+        echo "SUITE_PASSED=${SUITE_PASSED}" >> "${GITHUB_OUTPUT}"
     - name: "Store execution results as artifacts"
+      id: upload_results
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
-        name: 'execution-results-${{ inputs.test_suite_identifier }}'
+        name: ${{ steps.prepare.outputs.ARTIFACT_NAME }}
         path: |
           ${{ steps.run_cite_runner.outputs.RAW_RESULT_OUTPUT_PATH }}
           ${{ steps.run_cite_runner.outputs.MARKDOWN_RESULT_OUTPUT_PATH }}
     - name: "Stop teamengine container"
       if: ${{ always() && !inputs.teamengine_url }}
       shell: "bash"
-      run: docker stop teamengine || true
+      env:
+        CONTAINER_NAME: ${{ steps.prepare.outputs.TEAMENGINE_CONTAINER_NAME }}
+      run: docker stop "${CONTAINER_NAME}" || true
     - name: "Set action exit code"
       shell: "bash"
+      env:
+        EXIT_CODE: ${{ steps.run_cite_runner.outputs.CITE_RUNNER_EXIT_CODE }}
+        SUITE_PASSED: ${{ steps.run_cite_runner.outputs.SUITE_PASSED }}
+        EXIT_WITH_ERROR: ${{ inputs.exit_with_error }}
       run: |
-        EXIT_CODE="${{ steps.run_cite_runner.outputs.CITE_RUNNER_EXIT_CODE }}"
-        if [ "${EXIT_CODE:-1}" -eq 0 ]; then
+        if [ "${SUITE_PASSED}" = "true" ]; then
             echo "::notice::Test suite has passed"
+        elif [ "${SUITE_PASSED}" = "false" ]; then
+            if [ "${EXIT_WITH_ERROR}" = "true" ]; then
+                echo "::warning::Test suite has failed"
+            else
+                echo "::warning::Test suite has failed (not failing the action, as the exit_with_error input is false)"
+            fi
+        else
+            echo "::error::Could not determine the test suite result"
+            exit 1
+        fi
+        if [ "${EXIT_CODE:-1}" -eq 0 ]; then
             exit 0
         else
-            echo "::warning::Test suite has failed"
             exit 1
         fi

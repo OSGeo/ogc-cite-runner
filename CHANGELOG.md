@@ -16,12 +16,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added a `--version` flag
 - Passing an on/off flag more than once, in any of its forms (_e.g._ `--with-failed --without-failed`), is now an
   error. Previously the last occurrence would take precedence
+- GitHub action and CI workflows now use uv 0.13.13 (was 0.6.13)
+- GitHub action installs only the runtime dependencies of ogc-cite-runner, not the development dependency groups, and
+  always runs it with the locked dependencies
+- New `artifact_name` input for the GitHub action, to allow running the same test suite more than once in a workflow
+  run
+- New `artifact_name`, `artifact_id` and `artifact_url` outputs for the GitHub action, identifying the workflow
+  artifact where execution results are stored
 
 ### Fixed
 - Crash at startup with typer 0.29.0 or later ([#121](https://github.com/OSGeo/ogc-cite-runner/issues/121))
 - `execute-test-suite --suite-input` failing with `2 values are required` on typer 0.26.0 or later
 - `click` was imported without being declared as a dependency. ogc-cite-runner no longer uses click
 - `execute-test-suite` crashing when called without any `--suite-input`
+- GitHub action failing to install on runners where the newest available Python has no wheels for some dependencies.
+  The Python version is now pinned via a `.python-version` file ([#123](https://github.com/OSGeo/ogc-cite-runner/issues/123))
+- GitHub action changing `PATH`, the Python interpreter and some `UV_*` environment variables for later steps in the
+  calling job. The action no longer modifies the job environment. uv is now installed into a private virtual
+  environment instead of using `astral-sh/setup-uv`, and the uv cache is no longer saved to the GitHub Actions cache
+  ([#124](https://github.com/OSGeo/ogc-cite-runner/issues/124))
+- GitHub action writing files (virtualenv, build files and results) into its own directory, which is the caller's
+  workspace when used with `uses: ./`. The action now works in a private directory under `$RUNNER_TEMP`
+- GitHub action failing, or interfering with the caller's containers, when a container named `teamengine` or host port
+  9080 is already in use, which also prevented running the action more than once in the same job. The TeamEngine
+  container now gets a unique name and an ephemeral port on `localhost`
+- GitHub action reporting "Test suite has passed" when the suite had failed and the `exit_with_error` input was `false`
 
 
 ## [v0.3.4] - 2026-09-27
