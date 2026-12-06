@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   9080 is already in use, which also prevented running the action more than once in the same job. The TeamEngine
   container now gets a unique name and an ephemeral port on `localhost`
 - GitHub action reporting "Test suite has passed" when the suite had failed and the `exit_with_error` input was `false`
+- GitHub action failing when referenced by a full-length commit SHA (or by a branch other than `main`). The version
+  of ogc-cite-runner is now detected from a `.git_archival.txt` file, which GitHub fills in when creating the archive
+  of the action's repository ([#119](https://github.com/OSGeo/ogc-cite-runner/issues/119))
 
 
 ## [v0.3.4] - 2026-09-27

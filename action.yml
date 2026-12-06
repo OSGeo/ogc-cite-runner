@@ -128,11 +128,12 @@ runs:
         "${PYTHON}" -m venv "${WORK_DIR}/uv"
         "${WORK_DIR}/uv/bin/python" -m pip install --quiet --no-cache-dir --disable-pip-version-check "uv==${UV_VERSION}"
         echo "UV=${WORK_DIR}/uv/bin/uv" >> "${GITHUB_OUTPUT}"
+    # The version of ogc-cite-runner is detected from .git_archival.txt, which GitHub fills in when it creates the
+    # tarball of the action's repository. This works regardless of how the action is referenced (tag, branch or
+    # commit SHA). When the action is used from a local path (`uses: ./`) the file is not filled in and, as the
+    # action's source is copied without its .git directory, a development version is used instead
     - name: "Install ogc-cite-runner"
       env:
-        # The action's source is copied without its .git directory, so the version cannot be detected from git and must
-        # always be provided. github.action_ref is empty when the action is used from a local path (`uses: ./`)
-        SETUPTOOLS_SCM_PRETEND_VERSION: ${{ github.action_ref != 'main' && github.action_ref || 'v0.0.0.dev' }}
         UV: ${{ steps.install_uv.outputs.UV }}
         UV_PYTHON: ${{ steps.setup_python.outputs.python-path }}
         UV_CACHE_DIR: ${{ runner.temp }}/ogc-cite-runner-uv-cache
@@ -140,6 +141,10 @@ runs:
       shell: "bash"
       run: |
         cd "${WORK_DIR}/source"
+        if [ ! -f .git_archival.txt ] || grep --quiet '\$Format' .git_archival.txt; then
+            echo "Version information not available, using a development version"
+            export SETUPTOOLS_SCM_PRETEND_VERSION="0.0.0.dev0"
+        fi
         "${UV}" sync --frozen --no-default-groups
     - name: "Start TEAM engine container"
       id: start_teamengine
