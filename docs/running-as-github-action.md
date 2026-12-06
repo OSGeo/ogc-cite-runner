@@ -13,7 +13,7 @@ In order to run ogc-cite-runner as a [GitHub action:material-open-in-new:]{: tar
 it in your workflow and specify which test suite to run, alongside any relevant parameters.
 
 Include it as any other GitHub action, by creating a workflow step that
-specifies `uses: OSGEO/ogc-cite-runner@<version>` and provide execution parameters in the
+specifies `uses: OSGeo/ogc-cite-runner@<version>` and provide execution parameters in the
 `with` parameter.
 
 
@@ -24,7 +24,7 @@ specifies `uses: OSGEO/ogc-cite-runner@<version>` and provide execution paramete
     optionally with a comment noting the version:
 
     ```yaml
-    uses: OSGeo/ogc-cite-runner@<full-length-commit-sha> # v0.3.5
+    uses: OSGeo/ogc-cite-runner@<full-length-commit-sha> # v0.4.0
     ```
 
     Tools like [Dependabot:material-open-in-new:]{: target="blank_" } can keep such SHA references up to date.
@@ -46,7 +46,7 @@ jobs:
       # other steps which start your OGC implementation and wait for it to become available
 
       - name: test ogcapi-features compliancy
-        uses: OSGEO/ogc-cite-runner@v0.3.3
+        uses: OSGeo/ogc-cite-runner@v0.4.0
         with:
           test_suite_identifier: ogcapi-features-1.0
           test_session_arguments: iut=http://host.docker.internal:5001
@@ -341,7 +341,7 @@ jobs:
       # other steps which start your OGC implementation and wait for it to become available
 
       - name: test ogcapi-features compliancy
-        uses: OSGEO/ogc-cite-runner@v0.3.3
+        uses: OSGeo/ogc-cite-runner@v0.4.0
         with:
           test_suite_identifier: 'ogcapi-features-1.0'
           test_session_arguments: iut=http://host.docker.internal:5001
@@ -367,7 +367,7 @@ jobs:
       # other steps which start your OGC implementation and wait for it to become available
 
       - name: test ogcapi-features compliancy
-        uses: OSGEO/ogc-cite-runner@v0.3.3
+        uses: OSGeo/ogc-cite-runner@v0.4.0
         with:
           test_suite_identifier: 'ogcapi-tiles-1.0'
           test_session_arguments: >-
@@ -402,7 +402,7 @@ jobs:
       # other steps which start your OGC implementation and wait for it to become available
 
       - name: test ogcapi-features compliancy
-        uses: OSGEO/ogc-cite-runner@v0.3.3
+        uses: OSGeo/ogc-cite-runner@v0.4.0
         with:
           test_suite_identifier: 'ogcapi-features-1.0'
           test_session_arguments: iut=http://host.docker.internal:5001
@@ -443,7 +443,7 @@ jobs:
       # other steps which start your OGC implementation and wait for it to become available
 
       - name: test ogcapi-features compliancy
-        uses: OSGEO/ogc-cite-runner@v0.3.3
+        uses: OSGeo/ogc-cite-runner@v0.4.0
         with:
           test_suite_identifier: ${{ matrix.test-suite.suite-id }}
           test_session_arguments: ${{ matrix.test-suite.arguments }}

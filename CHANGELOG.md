@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [v0.4.0] - 2026-12-06
+
 ### Changed
 - Replaced typer with cyclopts as the CLI framework, keeping the same calling commands and parameters
 - Minimum supported Python version is now 3.11, as 3.10 is EOL
@@ -140,7 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First release
 
 
-[unreleased]: https://github.com/OSGeo/ogc-cite-runner/compare/v0.3.4...HEAD
+[unreleased]: https://github.com/OSGeo/ogc-cite-runner/compare/v0.4.0...HEAD
+[v0.4.0]: https://github.com/OSGeo/ogc-cite-runner/compare/v0.3.4...v0.4.0
 [v0.3.4]: https://github.com/OSGeo/ogc-cite-runner/compare/v0.3.3...v0.3.4
 [v0.3.3]: https://github.com/OSGeo/ogc-cite-runner/compare/v0.3.2...v0.3.3
 [v0.3.2]: https://github.com/OSGeo/ogc-cite-runner/compare/v0.3.1...v0.3.2
