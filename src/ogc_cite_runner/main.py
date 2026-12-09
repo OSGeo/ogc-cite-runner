@@ -483,8 +483,21 @@ def _execute_test_suite(
                 teamengine_username=teamengine_username,
                 teamengine_password=teamengine_password,
             )
-        except exceptions.OgcCiteRunnerException:
-            logger.exception("Unable to collect test suite execution results")
+        except exceptions.TeamengineTimeoutError as exc:
+            logger.critical(
+                f"{exc} (network timeout was {context.network_timeout_seconds}s). "
+                f"Test suites that make many requests to the implementation under "
+                f"test may take a long time to run - consider increasing the "
+                f"network timeout with the '--network-timeout' CLI option or, when "
+                f"running as a GitHub action, the 'network_timeout_seconds' input",
+                exc_info=context.debug,
+            )
+            raise SystemExit(1)
+        except exceptions.OgcCiteRunnerException as exc:
+            logger.critical(
+                f"Unable to collect test suite execution results: {exc}",
+                exc_info=context.debug,
+            )
             raise SystemExit(1)
         else:
             context.status_console.print(

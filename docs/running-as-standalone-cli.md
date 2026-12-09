@@ -20,10 +20,10 @@ and can therefore be installed with any of the common installation methods.
     uv tool install ogc-cite-runner
     ```
 
-    You can then run it by simply issuing:
+    You can then run it by calling:
 
     ```shell
-    ogc-cite-runner
+    ogc-cite-runner --help
     ```
 
 === "pipx"
@@ -33,6 +33,12 @@ and can therefore be installed with any of the common installation methods.
 
     ```shell
     pipx install ogc-cite-runner
+    ```
+
+    You can then run it by calling:
+
+    ```shell
+    ogc-cite-runner --help
     ```
 
 === "pip"
@@ -46,6 +52,12 @@ and can therefore be installed with any of the common installation methods.
     pip install ogc-cite-runner
     ```
 
+    You can then run it by calling:
+
+    ```shell
+    ogc-cite-runner --help
+    ```
+
 
 ### Requirements
 
@@ -55,7 +67,7 @@ instance.
 
 The recommended setup is to have ogc-cite-runner start teamengine as a container, which requires
 [docker:material-open-in-new:]{: target="blank_" } or [podman:material-open-in-new:]{: target="blank_" } to be
-installed. The [execute-test-suite-managed command](#execute-test-suite-managed) starts a teamengine container before
+installed. The [execute-test-suite-managed](#execute-test-suite-managed) command starts a teamengine container before
 each test run and removes it afterwards.
 
 Alternatively, ogc-cite-runner can use an existing teamengine instance. This setup provides more control over the
@@ -73,8 +85,10 @@ ogc-cite-runner execute-test-suite-managed \
     --suite-input iut http://host.docker.internal:5000
 ```
 
-The service being tested is referred to as `host.docker.internal` rather than `localhost`. The reason is explained
-in the [section on specifying the service being tested](#specifying-the-service-being-tested).
+!!! NOTE
+    In the above snippet, the service being tested is referred to as `host.docker.internal` rather than `localhost`. 
+    The reason for this incantation is discussed below in the 
+    [specifying the service being tested](#specifying-the-service-being-tested) section.
 
 
 ## Usage
@@ -157,7 +171,7 @@ redirected to a file.
 ogc-cite-runner execute-test-suite-managed [OPTIONS] TEST_SUITE_IDENTIFIER
 ```
 
-!!! note "Choice of teamengine image"
+!!! tip "Choice of teamengine image"
 
     By default, this command uses the `ogccite/teamengine-beta:1.0-SNAPSHOT` image, as it contains more recent
     versions of the test suites than `ogccite/teamengine-production:1.0-SNAPSHOT`. The
@@ -166,7 +180,7 @@ ogc-cite-runner execute-test-suite-managed [OPTIONS] TEST_SUITE_IDENTIFIER
 !!! note "Using podman"
 
     The host is reachable from the container as `host.docker.internal` with both docker and podman. With podman,
-    this requires version 4.7 or later.
+    this **requires version 4.7 or later**.
 
 
 ##### Arguments
@@ -219,10 +233,12 @@ Options for the teamengine container:
    to the `result.md` file:
 
     ```shell
-    ogc-cite-runner execute-test-suite-managed \
+    ogc-cite-runner \
+        --network-timeout 200
+        execute-test-suite-managed \
         ogcapi-features-1.0 \
         --suite-input iut https://demo.pygeoapi.io/stable \
-        --suite-input noofcollections -1 \
+        --suite-input noofcollections 2 \
         --with-failed \
         --with-skipped \
         --with-passed \
@@ -256,6 +272,10 @@ Options for the teamengine container:
 
 
 ### execute-test-suite
+
+!!! WARNING
+
+    This is considered an advanced mode - if in doubt you probably should be using `execute-test-suite-managed` instead
 
 Executes a CITE test suite on an existing teamengine instance, and outputs its result.
 
@@ -395,8 +415,10 @@ This command accepts the following subset of the
 
 ### execute-test-suite-from-github-actions
 
-This command provides a simplified interface for use by the ogc-cite-runner GitHub action. For standalone use, the
-[execute-test-suite-managed command](#execute-test-suite-managed) is preferable.
+!!! WARNING
+
+    This command provides a simplified interface for use by the ogc-cite-runner GitHub action. For standalone use, the
+    [execute-test-suite-managed command](#execute-test-suite-managed) is preferable.
 
 ## Global options
 

@@ -632,5 +632,25 @@ def test_execute_managed_container_error(
     assert recorded_execution == []
 
 
+def test_execute_test_suite_timeout_shows_hint(run_cli, monkeypatch, caplog):
+    def timing_out_execute_test_suite(*args, **kwargs):
+        raise exceptions.TeamengineTimeoutError(
+            f"Timed out waiting for teamengine to finish executing test suite {_SUITE!r}"
+        )
+
+    monkeypatch.setattr(
+        main.teamengine_runner, "wait_for_teamengine_to_be_ready", lambda *a: True
+    )
+    monkeypatch.setattr(
+        main.teamengine_runner, "execute_test_suite", timing_out_execute_test_suite
+    )
+    result = run_cli(["--network-timeout=30", *_execute()])
+    assert result.exit_code == 1
+    assert "Timed out waiting for teamengine" in caplog.text
+    assert "network timeout was 30s" in caplog.text
+    assert "--network-timeout" in caplog.text
+    assert "network_timeout_seconds" in caplog.text
+
+
 def _secret(value: pydantic.SecretStr | str) -> str:
     return value.get_secret_value() if isinstance(value, pydantic.SecretStr) else value
