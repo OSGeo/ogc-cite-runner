@@ -1,3 +1,4 @@
+import contextlib
 import dataclasses
 import io
 import json
@@ -9,8 +10,10 @@ import pytest
 
 from ogc_cite_runner import (
     config,
+    exceptions,
     main,
     models,
+    teamengine_container,
     teamengine_runner,
 )
 
@@ -76,6 +79,36 @@ def _execute(*extra: str) -> list[str]:
 
 def _execute_gh(*extra: str) -> list[str]:
     return ["execute-test-suite-from-github-actions", _TEAMENGINE_URL, _SUITE, *extra]
+
+
+def _execute_managed(*extra: str) -> list[str]:
+    return ["execute-test-suite-managed", _SUITE, *extra]
+
+
+_MANAGED_TEAMENGINE_URL = "http://127.0.0.1:32768/te2"
+
+
+@pytest.fixture
+def recorded_container(monkeypatch):
+    """Replace the teamengine container with a recorder.
+
+    The recorder yields a fixed base URL instead of starting a container.
+    """
+    calls: list[dict] = []
+
+    @contextlib.contextmanager
+    def fake_managed_teamengine(image, **kwargs):
+        call = {"image": image, **kwargs, "exited": False}
+        calls.append(call)
+        try:
+            yield _MANAGED_TEAMENGINE_URL
+        finally:
+            call["exited"] = True
+
+    monkeypatch.setattr(
+        main.teamengine_container, "managed_teamengine", fake_managed_teamengine
+    )
+    return calls
 
 
 def test_execute_test_suite_passes_positional_arguments(run_cli, recorded_execution):
@@ -411,6 +444,7 @@ def test_app_help_lists_commands(run_cli):
         "parse-result",
         "execute-test-suite",
         "execute-test-suite-from-github-actions",
+        "execute-test-suite-managed",
     ):
         assert command in result.stdout
     for option in ("--debug", "--network-timeout"):
@@ -444,6 +478,21 @@ def test_app_help_lists_commands(run_cli):
             ],
         ),
         (
+            "execute-test-suite-managed",
+            [
+                "--teamengine-image",
+                "--teamengine-path",
+                "--container-engine",
+                "--container-network",
+                "--container-pull-policy",
+                "--suite-input",
+                "--teamengine-username",
+                "--output-format",
+                "--with-summary",
+                "--exit-with-error",
+            ],
+        ),
+        (
             "parse-result",
             [
                 "--output-format",
@@ -458,6 +507,149 @@ def test_command_help_lists_options(run_cli, command, options):
     assert result.exit_code == 0
     for option in options:
         assert option in result.stdout
+
+
+def test_execute_managed_defaults(run_cli, recorded_execution, recorded_container):
+    result = run_cli(_execute_managed("--suite-input", "iut", "http://host:5000"))
+    assert result.exit_code == 1
+    assert len(recorded_container) == 1
+    container_call = recorded_container[0]
+    assert container_call["image"] == teamengine_container.TeamengineImageContext(
+        uri="ogccite/teamengine-beta:1.0-SNAPSHOT", path="/te2"
+    )
+    assert container_call["engine"] == teamengine_container.ContainerEngine.DOCKER
+    assert container_call["network"] is None
+    assert container_call["pull_policy"] == teamengine_container.PullPolicy.MISSING
+    assert container_call["exited"] is True
+    execution_call = recorded_execution[0]
+    assert execution_call["teamengine_base_url"] == _MANAGED_TEAMENGINE_URL
+    assert execution_call["test_suite_identifier"] == _SUITE
+    assert execution_call["test_suite_inputs"] == {"iut": ["http://host:5000"]}
+    assert _secret(execution_call["teamengine_username"]) == "ogctest"
+
+
+def test_execute_managed_container_options(
+    run_cli, recorded_execution, recorded_container
+):
+    run_cli(
+        _execute_managed(
+            "--teamengine-image",
+            "production",
+            "--container-engine",
+            "podman",
+            "--container-network",
+            "my-network",
+            "--container-pull-policy",
+            "always",
+        )
+    )
+    container_call = recorded_container[0]
+    assert container_call["image"] == teamengine_container.TeamengineImageContext(
+        uri="ogccite/teamengine-production:1.0-SNAPSHOT", path="/teamengine"
+    )
+    assert container_call["engine"] == teamengine_container.ContainerEngine.PODMAN
+    assert container_call["network"] == "my-network"
+    assert container_call["pull_policy"] == teamengine_container.PullPolicy.ALWAYS
+
+
+def test_execute_managed_custom_image(run_cli, recorded_execution, recorded_container):
+    run_cli(
+        _execute_managed(
+            "--teamengine-image",
+            "registry.example.com/te:2",
+            "--teamengine-path",
+            "teamengine",
+        )
+    )
+    assert recorded_container[0][
+        "image"
+    ] == teamengine_container.TeamengineImageContext(
+        uri="registry.example.com/te:2", path="/teamengine"
+    )
+
+
+def test_execute_managed_custom_image_requires_path(
+    run_cli, recorded_execution, recorded_container, caplog
+):
+    result = run_cli(
+        _execute_managed("--teamengine-image", "registry.example.com/te:2")
+    )
+    assert result.exit_code == 1
+    assert "--teamengine-path" in caplog.text
+    assert recorded_container == []
+    assert recorded_execution == []
+
+
+@pytest.mark.parametrize("image", ["beta", "production"])
+def test_execute_managed_known_image_rejects_path(
+    run_cli, recorded_execution, recorded_container, caplog, image
+):
+    result = run_cli(
+        _execute_managed("--teamengine-image", image, "--teamengine-path", "/other")
+    )
+    assert result.exit_code == 1
+    assert "--teamengine-path" in caplog.text
+    assert recorded_container == []
+    assert recorded_execution == []
+
+
+def test_execute_managed_result_options(
+    run_cli, recorded_execution, recorded_container
+):
+    result = run_cli(
+        _execute_managed("--output-format", "markdown", "--with-failed", "-E")
+    )
+    assert result.exit_code == 0
+    call = recorded_execution[0]
+    assert call["output_format"] == models.OutputFormat.MARKDOWN
+    assert call["serialization_details"].include_failed_detail is True
+
+
+def test_execute_managed_rejects_teamengine_url(
+    run_cli, recorded_execution, recorded_container
+):
+    result = run_cli(["execute-test-suite-managed", _TEAMENGINE_URL, _SUITE])
+    assert result.exit_code != 0
+    assert recorded_container == []
+
+
+def test_execute_managed_container_error(
+    run_cli, recorded_execution, monkeypatch, caplog
+):
+    @contextlib.contextmanager
+    def failing_managed_teamengine(image, **kwargs):
+        raise exceptions.OgcCiteRunnerException(
+            "Could not find the 'docker' executable"
+        )
+        yield
+
+    monkeypatch.setattr(
+        main.teamengine_container, "managed_teamengine", failing_managed_teamengine
+    )
+    result = run_cli(_execute_managed())
+    assert result.exit_code == 1
+    assert "Could not find the 'docker' executable" in caplog.text
+    assert recorded_execution == []
+
+
+def test_execute_test_suite_timeout_shows_hint(run_cli, monkeypatch, caplog):
+    def timing_out_execute_test_suite(*args, **kwargs):
+        raise exceptions.TeamengineTimeoutError(
+            f"Timed out waiting for teamengine to finish executing test suite {_SUITE!r}"
+        )
+
+    monkeypatch.setattr(
+        main.teamengine_runner, "wait_for_teamengine_to_be_ready", lambda *a: True
+    )
+    monkeypatch.setattr(
+        main.teamengine_runner, "execute_test_suite", timing_out_execute_test_suite
+    )
+    result = run_cli(["--network-timeout=30", *_execute()])
+    assert result.exit_code == 1
+    assert "Timed out waiting for teamengine" in caplog.text
+    assert "network timeout was 30s" in caplog.text
+    assert "--network-timeout" in caplog.text
+    assert "network_timeout_seconds" in caplog.text
 
 
 def _secret(value: pydantic.SecretStr | str) -> str:

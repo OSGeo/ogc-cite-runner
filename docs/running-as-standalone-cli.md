@@ -9,21 +9,42 @@ hide:
 ## Installation
 
 ogc-cite-runner is available on the [Python Package Index (PyPI):material-open-in-new:]{: target="blank_" }
-so all common installation methods are available.
+and can therefore be installed with any of the common installation methods.
+
+=== "uv"
+
+    Use [uv:material-open-in-new:]{: target="blank_" }, which installs
+    ogc-cite-runner in an isolated environment and makes it available globally.
+
+    ```shell
+    uv tool install ogc-cite-runner
+    ```
+
+    You can then run it by calling:
+
+    ```shell
+    ogc-cite-runner --help
+    ```
 
 === "pipx"
 
-    The recommended way of installing ogc-cite-runner is by using [pipx:material-open-in-new:]{: target="blank_" },
-    which will install ogc-cite-runner and make it available globally on your system in a fully isolated environment.
+    Alternatively, use [pipx:material-open-in-new:]{: target="blank_" }, which also installs
+    ogc-cite-runner in an isolated environment and makes it available globally.
 
     ```shell
     pipx install ogc-cite-runner
     ```
 
+    You can then run it by calling:
+
+    ```shell
+    ogc-cite-runner --help
+    ```
+
 === "pip"
 
-    You can also use [pip:material-open-in-new:]{: target="blank_" } to install ogc-cite-runner, in which case we
-    recommend starting by creating a virtualenv, activating it, and finally installing ogc-cite-runner
+    ogc-cite-runner can also be installed with [pip:material-open-in-new:]{: target="blank_" }. In that case,
+    installation into a dedicated virtual environment is recommended:
 
     ```shell
     python3 -m venv .venv
@@ -31,49 +52,43 @@ so all common installation methods are available.
     pip install ogc-cite-runner
     ```
 
+    You can then run it by calling:
+
+    ```shell
+    ogc-cite-runner --help
+    ```
 
 
-#### Starting a local teamengine instance
+### Requirements
 
-ogc-cite-runner is a local runner for executing [OGC TEAM Engine:material-open-in-new:]{: target="blank_" } (aka
-teamengine). teamengine is the OGC application used for running test suites. As such, in order to use ogc-cite-runner,
-you also need to have an instance of teamengine at hand.
+ogc-cite-runner is a local runner for [OGC TEAM Engine:material-open-in-new:]{: target="blank_" } (also known as
+teamengine), the OGC application that executes test suites. ogc-cite-runner therefore requires access to a teamengine
+instance.
 
-One way of running teamengine is by pulling its [docker image:material-open-in-new:]{: target="blank_" } and
-running it locally. You can achieve this by running:
+The recommended setup is to have ogc-cite-runner start teamengine as a container, which requires
+[docker:material-open-in-new:]{: target="blank_" } or [podman:material-open-in-new:]{: target="blank_" } to be
+installed. The [execute-test-suite-managed](#execute-test-suite-managed) command starts a teamengine container before
+each test run and removes it afterwards.
+
+Alternatively, ogc-cite-runner can use an existing teamengine instance. This setup provides more control over the
+configuration and lifecycle of teamengine, and is described in
+[Using an existing teamengine instance](#using-an-existing-teamengine-instance).
+
+
+## Quickstart
+
+The following command runs the test suite for OGC API Features against a service running locally on port 5000:
 
 ```shell
-docker pull ogccite/teamengine-production:1.0-SNAPSHOT
-docker run \
-    --rm \
-    --name=teamengine \
-    --add-host=host.docker.internal:host-gateway \
-    --publish=9080:8080 \
-    ogccite/teamengine-production:1.0-SNAPSHOT
+ogc-cite-runner execute-test-suite-managed \
+    ogcapi-features-1.0 \
+    --suite-input iut http://host.docker.internal:5000
 ```
 
-!!! note
-
-    Using docker's `--add-host=host.docker.internal:host-gateway` is only necessary when running bare docker engine,
-    as discussed in the [docker engine docs:material-open-in-new:]{: target="blank_" }. If you are using docker
-    desktop you can omit this flag.
-
-
-This will spawn a teamengine instance, which will be running locally on port `9080` - it will thus be accessible
-at:
-
-<http://localhost:9080/teamengine>
-
-!!! warning
-
-    ogc-cite-runner has been implemented to work with the teamengine version that is used in
-    the `ogccite/teamengine-production:1.0-SNAPSHOT` docker image as this is documented as
-    being the same version used in the OGC production system.
-
-    At the time of writing, this means **ogc-cite-runner is known to work with teamengine version
-    5.6.1**.
-
-    ogc-cite-runner has not been tested with other versions of teamengine.
+!!! NOTE
+    In the above snippet, the service being tested is referred to as `host.docker.internal` rather than `localhost`. 
+    The reason for this incantation is discussed below in the 
+    [specifying the service being tested](#specifying-the-service-being-tested) section.
 
 
 ## Usage
@@ -87,98 +102,143 @@ ogc-cite-runner [OPTIONS] COMMAND [ARGS] ...
 
 !!! tip
 
-    The `--help` option can be used to discover how to use ogc-cite-runner interactively, like this:
+    The `--help` option displays usage information for ogc-cite-runner and for each of its commands:
 
     ```shell
     ogc-cite-runner --help
     ```
 
+
+### Specifying the service being tested
+
+Test suites are executed by teamengine, which runs inside a container. The URL of the service being tested, usually
+provided as the `iut` suite input, must therefore be reachable from inside that container. The URL to use depends on
+where the service runs:
+
+1.  **Service on a public host** - A service running on a public host, such as a live demo instance, is referred to
+    by its public host name. Example:
+
+    ```shell
+    ogc-cite-runner execute-test-suite-managed \
+        # other arguments
+        --suite-input iut https://demo.pygeoapi.io/master
+    ```
+
+1.  **Service on the same host** - A service running on the same host as ogc-cite-runner must be referred to as
+    `host.docker.internal`, not as `localhost`. Example:
+
+    ```shell
+    # The service being tested runs locally on port 5001
+    ogc-cite-runner execute-test-suite-managed \
+        # other arguments
+        --suite-input iut http://host.docker.internal:5001
+    ```
+
+    Inside the teamengine container, `localhost` refers to the container itself, and the host is only reachable as
+    `host.docker.internal`. Further detail is available in the
+    [docker engine docs:material-open-in-new:]{: target="blank_" }.
+
+1.  **Service running as a container** - When the service being tested runs as a container, the teamengine
+    container must be attached to the same container network with the `--container-network` option. The service is
+    then referred to by its container name. Example:
+
+    ```shell
+    # The service being tested runs as the 'pygeoapi' container, listening
+    # on port 80, on the 'myproject_default' network
+    ogc-cite-runner execute-test-suite-managed \
+        # other arguments
+        --container-network myproject_default \
+        --suite-input iut http://pygeoapi:80
+    ```
+
+
 ## Commands
 
-### execute-test-suite
+### execute-test-suite-managed
 
-Execute a teamengine CITE test suite and get its result.
+Executes a CITE test suite on a teamengine container started for the duration of the test run, and outputs its
+result. This is the recommended command for running test suites.
 
-Results are serialized with the requested output format and are printed to the application's standard output stream,
-which is usually the terminal. If needed, you can redirect the output to a file.
+The container is started with docker or podman before the test suite is executed. It is stopped and removed when the
+command finishes, regardless of the outcome, including when the command is interrupted with `Ctrl+C` or with a
+`SIGTERM` signal. Each container is given a unique name and is published on a random port of the loopback interface,
+which allows several test runs to proceed concurrently.
+
+The result is serialized in the requested output format and written to standard output, from where it can be
+redirected to a file.
 
 ```shell
-cite runner execute-test-suite [OPTIONS] TEAMENGINE_BASE_URL TEST_SUITE_IDENTIFIER
+ogc-cite-runner execute-test-suite-managed [OPTIONS] TEST_SUITE_IDENTIFIER
 ```
+
+!!! tip "Choice of teamengine image"
+
+    By default, this command uses the `ogccite/teamengine-beta:1.0-SNAPSHOT` image, as it contains more recent
+    versions of the test suites than `ogccite/teamengine-production:1.0-SNAPSHOT`. The
+    `--teamengine-image production` option selects the image documented as matching the OGC production system.
+
+!!! note "Using podman"
+
+    The host is reachable from the container as `host.docker.internal` with both docker and podman. With podman,
+    this **requires version 4.7 or later**.
 
 
 ##### Arguments
 
-- `TEAMENGINE_BASE_URL` - Base URL of the teamengine service. Example: `http://localhost:9080/teamengine`
-- `TEST_SUITE_IDENTIFIER` - Identifier of the test suite as known to teamengine. Look up known identifiers in the
+- `TEST_SUITE_IDENTIFIER` - Identifier of the test suite in teamengine. Known identifiers are listed in the
   [section on OGC test suites](ogc-test-suites.md). Example: `ogcapi-features-1.0`
 
 
-##### Options
+##### Options { #execute-test-suite-managed-options }
 
-!!! warning "Specifying the URL of the OGC service being tested"
-
-    Special care must be given with respect to specifying the URL of the OGC service which is being tested:
-
-    1.  **The service is running on a public host** - If the OGC service is running on a public host, for example
-        if you have a live demo instance, you can just refer to its public name. Example:
-
-        ```shell
-        ogc-cite-runner execute-test-suite \
-            # other arguments
-            --suite-input iut https://demo.pygeoapi.io/master
-        ```
-
-    1.  **The service is running on the same host** - When you are testing an OGC service which is running on
-        the same host, you must not refer to the host as `localhost`, but rather as `host.docker.internal`. Example:
-
-        ```shell
-        # Assuming you have started the service to be tested and it is
-        # running locally on port 5001
-        ogc-cite-runner execute-test-suite \
-            # other arguments
-            --suite-input iut http://host.docker.internal:5001
-        ```
-
-        The reason for this is that the TeamEngine service that is started by ogc-cite-runner is running
-        as a docker container and is only able to recognize the host as `host.docker.internal`. Check the
-        [docker engine docs:material-open-in-new:]{: target="blank_" } for more detail.
+Options for the test run and its result:
 
 | name | description |
 | ---- | ----------- |
-| `--help` | Show information on how to run the command, including a description of arguments and options |
-| `--teamengine-username` | Username for authenticating with teamengine. Can also be set via the `TEAMENGINE_USERNAME` environment variable. |
-| `--teamengine-password` | Password for authenticating with teamengine. Can also be set via the `TEAMENGINE_PASSWORD` environment variable. Prefer the environment variable over the CLI flag to avoid the password being visible in process listings. |
-| `--suite-input` | Inputs expected by teamengine for running the test suite specified with TEST_SUITE_IDENTIFIER. These vary depending on the test suite.<br><br>This parameter can be specified multiple times.<br><br>Each parameter must be specified as a name and a value, separated by the space character (_i.e._ `--suite-input {name} {value}`).<br><br>**Ensure you read the warning above on how to provide the URL of the service being tested.**<br><br>Example: `--suite-input iut http://host.docker.internal:5000 --suite-input noofcollections -1`|
-| `--output-format` | Format for the ogc-cite-runner result. Available options are:<br><ul><li><code>console</code> - Return results in a format suitable for reading in the terminal - This is the default</li><li><code>json</code> - Return results as JSON. This is useful for piping the results to other commands for further processing.</li><li><code>markdown</code> - Return results as a Markdown document.</li><li><code>raw</code> - Return the raw results as provided by teamengine. This is an XML document.</li></ul>
-| `--with-summary`/`--without-summary`<br>(short: `-s`/`-S`) | Whether the output should include a summary. This is enabled by default. Disable it by providing `--without-summary` |
-| `--with-failed`/`--without-failed`<br>(short: `-f`/`-F`) | Whether the output should include a section with details about failed tests. This is disabled by default, enable it by providing `--with-failed`.|
-| `--with-skipped`/`--without-skipped`<br>(short: `-k`/`-K`) | Whether the output should include a section with details about skipped tests. This is disabled by default, enable it by providing `--with-skipped`.|
-| `--with-passed`/`--without-passed`<br>(short: `-p`/`-P`) | Whether the output should include a section with details about passed tests. This is disabled by default, enable it by providing `--with-passed`.|
-| `--exit-with-error`/`--exit-without-error`<br>(short: `-e`/`-E`) | Whether the application should exit with an error code when a suite is declared as failed. This is enabled by default, disable it by providing `--exit-without-error`|
+| `--help` | Displays usage information for the command, including a description of its arguments and options. |
+| `--suite-input` | Input for the test suite specified with TEST_SUITE_IDENTIFIER. The available inputs depend on the test suite.<br><br>This option can be specified multiple times.<br><br>Each input is specified as a name and a value, separated by a space (_i.e._ `--suite-input {name} {value}`).<br><br>**The URL of the service being tested must follow the guidance in the [section on specifying the service being tested](#specifying-the-service-being-tested).**<br><br>Example: `--suite-input iut http://host.docker.internal:5000 --suite-input noofcollections -1`|
+| `--teamengine-username` | Username for authenticating with teamengine. Can also be set via the `TEAMENGINE_USERNAME` environment variable. The default value matches the one expected by the `beta` and `production` images. |
+| `--teamengine-password` | Password for authenticating with teamengine. Can also be set via the `TEAMENGINE_PASSWORD` environment variable. The environment variable is preferable to the command-line option, as it keeps the password out of process listings. The default value matches the one expected by the `beta` and `production` images. |
+| `--output-format` | Format for the ogc-cite-runner result. Available options are:<br><ul><li><code>console</code> - Formatted for reading in a terminal. This is the default.</li><li><code>json</code> - JSON document, suitable for further processing by other programs.</li><li><code>markdown</code> - Markdown document.</li><li><code>raw</code> - Unmodified XML result, as provided by teamengine.</li></ul>
+| `--with-summary`/`--without-summary`<br>(short: `-s`/`-S`) | Whether the output includes a summary. This option is enabled by default and is disabled with `--without-summary`. |
+| `--with-failed`/`--without-failed`<br>(short: `-f`/`-F`) | Whether the output includes a section with details about failed tests. This option is disabled by default and is enabled with `--with-failed`. |
+| `--with-skipped`/`--without-skipped`<br>(short: `-k`/`-K`) | Whether the output includes a section with details about skipped tests. This option is disabled by default and is enabled with `--with-skipped`. |
+| `--with-passed`/`--without-passed`<br>(short: `-p`/`-P`) | Whether the output includes a section with details about passed tests. This option is disabled by default and is enabled with `--with-passed`. |
+| `--exit-with-error`/`--exit-without-error`<br>(short: `-e`/`-E`) | Whether the exit code is 1 when the test suite has failed. This option is enabled by default and is disabled with `--exit-without-error`. |
+
+Options for the teamengine container:
+
+| name | description |
+| ---- | ----------- |
+| `--teamengine-image` | Container image providing teamengine. The value is either `beta` (the default), `production`, or a full image reference, such as `registry.example.com/teamengine:1.0`. A full image reference also requires `--teamengine-path`. |
+| `--teamengine-path` | URL path where teamengine is served inside the container, such as `/teamengine`. Required when `--teamengine-image` is a full image reference, and not accepted with the `beta` and `production` images, whose paths are already known. |
+| `--container-engine` | Container engine used to run teamengine. Available options are `docker` (the default) and `podman`. |
+| `--container-network` | Name of an existing container network to attach the teamengine container to. Other containers on that network are then reachable by their name. This is required when the service being tested runs as a container. |
+| `--container-pull-policy` | Policy for pulling the teamengine image. Available options are `missing` (the default), which pulls the image only when it is not present locally, `always` and `never`. The `beta` and `production` images reuse the `1.0-SNAPSHOT` tag for new versions, so the `always` policy is required to obtain their most recent version. |
 
 
 ##### Examples
 
-1. Run the test suite for OGC API Features, using a service that is running locally on port 5000 and then output just the
+1. Run the test suite for OGC API Features against a service running locally on port 5000, and output only the
    result summary to the terminal:
 
     ```shell
-    ogc-cite-runner execute-test-suite \
-        http://localhost:9080/teamengine \
+    ogc-cite-runner execute-test-suite-managed \
         ogcapi-features-1.0 \
         --suite-input iut http://host.docker.internal:5000
     ```
 
-2. Run the test suite for OGC API Features using the [pygeoapi demo service:material-open-in-new:]{: target="blank_" } and then output the
-   full report in Markdown format, redirecting the output to the `result.md` file:
+2. Run the test suite for OGC API Features against the
+   [pygeoapi demo service:material-open-in-new:]{: target="blank_" }, and write the full report in Markdown format
+   to the `result.md` file:
 
     ```shell
-    ogc-cite-runner execute-test-suite \
-        http://localhost:9080/teamengine \
+    ogc-cite-runner \
+        --network-timeout 200
+        execute-test-suite-managed \
         ogcapi-features-1.0 \
         --suite-input iut https://demo.pygeoapi.io/stable \
-        --suite-input noofcollections -1 \
+        --suite-input noofcollections 2 \
         --with-failed \
         --with-skipped \
         --with-passed \
@@ -186,46 +246,135 @@ cite runner execute-test-suite [OPTIONS] TEAMENGINE_BASE_URL TEST_SUITE_IDENTIFI
     > result.md
     ```
 
-3. Run the test suite for OGC API Processes using a service that is running locally on port 5000 and then output the
-   full report in JSON format, piping it to `jq` for further processing:
+3. Run the test suite for OGC API Processes against a service running locally on port 5000, and pipe the full
+   report in JSON format to `jq` for further processing:
+
+    ```shell
+    ogc-cite-runner execute-test-suite-managed \
+        ogcapi-processes-1.0 \
+        --suite-input iut http://host.docker.internal:5000 \
+        --output-format json \
+    | jq '.passed'
+    ```
+
+4. Run the test suite for OGC API Features against a service running as the `pygeoapi` container on the
+   `myproject_default` network, using podman and the most recent production image:
+
+    ```shell
+    ogc-cite-runner execute-test-suite-managed \
+        ogcapi-features-1.0 \
+        --teamengine-image production \
+        --container-pull-policy always \
+        --container-engine podman \
+        --container-network myproject_default \
+        --suite-input iut http://pygeoapi:80
+    ```
+
+
+### execute-test-suite
+
+!!! WARNING
+
+    This is considered an advanced mode - if in doubt you probably should be using `execute-test-suite-managed` instead
+
+Executes a CITE test suite on an existing teamengine instance, and outputs its result.
+
+This command is an alternative to the [execute-test-suite-managed command](#execute-test-suite-managed) for setups
+that require more control over teamengine, such as:
+
+- Execution of several test suites on a single teamengine instance, without the startup time of a new container for
+  each run
+- teamengine instance running on another host, or not running as a container
+- teamengine container with settings not provided by the `execute-test-suite-managed` command
+
+```shell
+ogc-cite-runner execute-test-suite [OPTIONS] TEAMENGINE_BASE_URL TEST_SUITE_IDENTIFIER
+```
+
+
+#### Using an existing teamengine instance
+
+A teamengine instance can be started locally from its
+[docker image:material-open-in-new:]{: target="blank_" }:
+
+```shell
+docker pull ogccite/teamengine-beta:1.0-SNAPSHOT
+docker run \
+    --rm \
+    --name=teamengine \
+    --add-host=host.docker.internal:host-gateway \
+    --publish=9080:8080 \
+    ogccite/teamengine-beta:1.0-SNAPSHOT
+```
+
+!!! note
+
+    The `--add-host=host.docker.internal:host-gateway` flag is only required with docker engine, as discussed in
+    the [docker engine docs:material-open-in-new:]{: target="blank_" }. It can be omitted with docker desktop.
+
+The resulting teamengine instance is accessible at <http://localhost:9080/te2>, which is the value to provide as the
+`TEAMENGINE_BASE_URL` argument.
+
+The URL path depends on the image: the `ogccite/teamengine-beta` image serves teamengine at `/te2`, while the
+`ogccite/teamengine-production` image serves it at `/teamengine`.
+
+The guidance in the [section on specifying the service being tested](#specifying-the-service-being-tested) also
+applies to a teamengine instance started this way. When the service being tested runs as a container, the teamengine
+container must be attached to the same network with docker's `--network` option.
+
+
+##### Arguments
+
+- `TEAMENGINE_BASE_URL` - Base URL of the teamengine service. Example: `http://localhost:9080/te2`
+- `TEST_SUITE_IDENTIFIER` - Identifier of the test suite in teamengine. Known identifiers are listed in the
+  [section on OGC test suites](ogc-test-suites.md). Example: `ogcapi-features-1.0`
+
+
+##### Options
+
+This command accepts the same [options for the test run and its result as the execute-test-suite-managed
+command](#execute-test-suite-managed-options). It does not accept the options for the teamengine container.
+
+
+##### Examples
+
+1. Run the test suite for OGC API Features on a teamengine instance running locally on port 9080, against a service
+   running locally on port 5000, and output only the result summary to the terminal:
 
     ```shell
     ogc-cite-runner execute-test-suite \
-        http://localhost:9080/teamengine \
-        ogcapi-processes-1.0 \
-        --suite-input iut http://host.docker.internal:5000 \
-        --suite-input noofcollections -1 \
-        --output-format json \
-    | jq '.passed'
+        http://localhost:9080/te2 \
+        ogcapi-features-1.0 \
+        --suite-input iut http://host.docker.internal:5000
     ```
 
 
 ### parse-result
 
-Parse previously gotten results from an earlier ogc-cite-runner run that used `raw` as its output format.
+Parses the result of an earlier test run that used the `raw` output format.
 
-This command is most useful when you want to produce multiple reports in different output formats or with different
-details from the same test run.
+This command allows several reports, with different output formats or levels of detail, to be produced from a single
+test run.
 
 ##### Arguments
 
--   `TEST_SUITE_RESULT` - Path to an XML file containing the raw execution results of a previous ogc-cite-runner run.
-    You can also use a raw result file generated by teamengine, as long as it has been generated with the
-    [teamengine EARL output format]. This can also be provided as the command's `stdin`, by using the special
-    argument `-`, as in:
+-   `TEST_SUITE_RESULT` - Path to an XML file containing the raw result of an earlier ogc-cite-runner run. A result
+    file generated directly by teamengine is also accepted, provided that it uses the
+    [teamengine EARL output format]. The special value `-` reads the result from standard input, as in:
 
     ```shell
-    ogc-cite-runner execute-test-suite \
-        http://localhost:9080/teamengine \
+    ogc-cite-runner execute-test-suite-managed \
         ogcapi-features-1.0 \
         --suite-input iut http://host.docker.internal:5000 \
+        --output-format raw \
     | ogc-cite-runner parse-result -
     ```
 
 
 ##### Options
 
-Accepts a subset of similar [options as the execute-test-suite-command](#options)  namely:
+This command accepts the following subset of the
+[options of the execute-test-suite-managed command](#execute-test-suite-managed-options):
 
 - `--output-format`
 - `--with-summary`/`--without-summary`
@@ -237,24 +386,22 @@ Accepts a subset of similar [options as the execute-test-suite-command](#options
 
 ##### Examples
 
-1. Parse a previously generated `raw-results.xml` file and output results for consumption in the terminal:
+1. Parse the `raw-results.xml` file of an earlier test run, and output the result to the terminal:
 
     ```shell
     ogc-cite-runner parse-result raw-results.xml
     ```
 
-2. Run the OGC API Features test suite, then save the raw results in the `raw-results.xml` file and then parse
-   them into a markdown report:
+2. Run the test suite for OGC API Processes, save the raw result to the `raw-results.xml` file, and then parse it
+   into a Markdown report:
 
     ```shell
     RAW_RESULT_PATH=raw-results.xml
 
-    ogc-cite-runner execute-test-suite \
-        http://localhost:9080/teamengine \
+    ogc-cite-runner execute-test-suite-managed \
         ogcapi-processes-1.0 \
         --suite-input iut http://host.docker.internal:5000 \
-        --suite-input noofcollections -1 \
-        --output-format raw
+        --output-format raw \
     > ${RAW_RESULT_PATH}
 
     ogc-cite-runner parse-result ${RAW_RESULT_PATH} \
@@ -263,25 +410,26 @@ Accepts a subset of similar [options as the execute-test-suite-command](#options
         --with-passed \
         --output-format markdown \
     > parsed-results.md
-
     ```
 
 
 ### execute-test-suite-from-github-actions
 
-This command is merely a convenience for when executing ogc-cite-runner via github actions. When running ogc-cite-runner
-as a standalone tool you should prefer to use the [execute-test-suite command](#execute-test-suite) instead
+!!! WARNING
+
+    This command provides a simplified interface for use by the ogc-cite-runner GitHub action. For standalone use, the
+    [execute-test-suite-managed command](#execute-test-suite-managed) is preferable.
 
 ## Global options
 
-ogc-cite-runner includes a couple of global options. These are mainly useful for debugging. They must to be provided
-before the command.
+ogc-cite-runner provides the following global options, which are mainly useful for debugging. Global options must be
+provided before the command name.
 
 
 | name | description |
 | ---- | ----------- |
-| `--debug`/`--no-debug` | Whether to run ogc-cite-runner in debug mode or not. Debug mode provides additional runtime information, which can be used during development. This is disabled by default, enable it by providing `--debug`|
-| `--network-timeout` | How many seconds to use as the timeout parameter when contacting the teamengine service. The default value is `120` |
+| `--debug`/`--no-debug` | Whether ogc-cite-runner runs in debug mode, which outputs additional runtime information for development purposes. This option is disabled by default and is enabled with `--debug`. |
+| `--network-timeout` | Timeout, in seconds, for network requests to the teamengine service. The default value is `120`. |
 
 ##### Examples
 
@@ -293,11 +441,13 @@ before the command.
 
 
 [docker engine docs:material-open-in-new:]: https://docs.docker.com/reference/cli/docker/container/run/#add-host
-[docker image:material-open-in-new:]: https://hub.docker.com/r/ogccite/teamengine-production
+[docker image:material-open-in-new:]: https://hub.docker.com/r/ogccite/teamengine-beta
+[docker:material-open-in-new:]: https://docs.docker.com/engine/
+[podman:material-open-in-new:]: https://podman.io/
 [pygeoapi demo service:material-open-in-new:]: https://demo.pygeoapi.io/stable
-[official docker documentation:material-open-in-new:]: https://docs.docker.com/engine/network/tutorials/host/#prerequisites
 [OGC TEAM Engine:material-open-in-new:]: https://opengeospatial.github.io/teamengine/
 [Python Package Index (PyPI):material-open-in-new:]: https://pypi.org/project/ogc-cite-runner/
+[uv:material-open-in-new:]: https://docs.astral.sh/uv/guides/tools/#installing-tools
 [pipx:material-open-in-new:]: https://pypa.github.io/pipx/
 [pip:material-open-in-new:]: https://pip.pypa.io/en/stable/
 [teamengine EARL output format:material-open-in-new:]: https://opengeospatial.github.io/teamengine/users.html#EARL_.28RDF.2FXML.29

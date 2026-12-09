@@ -75,18 +75,30 @@ def execute_test_suite(
         if teamengine_username is not None
         else None
     )
-    response = client.get(
-        f"{teamengine_base_url}/rest/suites/{test_suite_identifier}/run",
-        params=test_suite_arguments,
-        auth=request_auth,
-        headers={
-            "Accept": "application/rdf+xml",
-        },
-    )
     try:
+        response = client.get(
+            f"{teamengine_base_url}/rest/suites/{test_suite_identifier}/run",
+            params=test_suite_arguments,
+            auth=request_auth,
+            headers={
+                "Accept": "application/rdf+xml",
+            },
+        )
         response.raise_for_status()
+    except httpx.TimeoutException as exc:
+        raise exceptions.TeamengineTimeoutError(
+            f"Timed out waiting for teamengine to finish executing test suite "
+            f"{test_suite_identifier!r}"
+        ) from exc
+    except httpx.HTTPStatusError as exc:
+        raise exceptions.OgcCiteRunnerException(
+            f"Could not execute test suite {test_suite_identifier!r} - teamengine "
+            f"responded with HTTP status {exc.response.status_code}"
+        ) from exc
     except httpx.HTTPError as exc:
-        raise exceptions.OgcCiteRunnerException("Could not execute test suite") from exc
+        raise exceptions.OgcCiteRunnerException(
+            f"Could not execute test suite {test_suite_identifier!r}: {exc}"
+        ) from exc
     else:
         return response.text
 
