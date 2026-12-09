@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `execute-test-suite-managed` command, which starts a teamengine container with docker or podman for the
   duration of a test run and removes it afterwards
   ([#42](https://github.com/OSGeo/ogc-cite-runner/issues/42))
+- New `teamengine_image`, `teamengine_path`, `container_network` and `container_pull_policy` inputs for the GitHub
+  action, which configure the teamengine container. `container_network` allows testing services that run as docker
+  containers, such as a job's service containers, by their name
+
+### Changed
+- GitHub action now runs the test suite with the `execute-test-suite-managed` command, which manages the teamengine
+  container, or with the `execute-test-suite` command when the `teamengine_url` input is provided
+- GitHub action now fails with an error when an entry of the `test_session_arguments` input does not have the
+  `key=value` format, or when any of the new teamengine container inputs is used together with `teamengine_url`
+
+### Removed
+- `use_production_ogccite_teamengine_docker_image` input of the GitHub action - use `teamengine_image: production`
+  instead. Note that GitHub only warns about unknown inputs, so workflows that still set this input will run with the
+  default `beta` image
+- `execute-test-suite-from-github-actions` command, which was only meant to be used by the GitHub action. Use
+  `execute-test-suite` or `execute-test-suite-managed` instead
 
 ### Fixed
 - Network errors while waiting for teamengine to execute a test suite, such as a timeout, are now reported with a

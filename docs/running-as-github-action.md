@@ -117,20 +117,89 @@ When run as a GitHub action, ogc-cite-runner expects the following inputs to be 
             as a docker container and is only able to recognize the host as `host.docker.internal`. Check the
             [docker engine docs:material-open-in-new:]{: target="blank_" } for more detail.
 
+        1.  **The service is running as a docker container** - When the OGC service runs as a docker container,
+            for example as a [service container:material-open-in-new:]{: target="blank_" } of the job, you can
+            attach the TeamEngine container to the same docker network with the
+            [container_network](#container_network) input and refer to the service by its name. Example:
 
-### `use_production_ogccite_teamengine_docker_image`
+            ```yaml
+            test_session_arguments: 'iut=http://pygeoapi:80'
+            container_network: ${{ job.services.pygeoapi.network }}
+            ```
 
-- **Required**: No (defaults to `'false'`)
-- **Description**: Whether to use the `ogccite/teamengine-production` docker image instead of
-  `ogccite/teamengine-beta` when spinning up a local TeamEngine container. The beta image is used
-  by default, as it contains more recent versions of test suites.
+
+### `teamengine_image`
+
+- **Required**: No (defaults to `beta`)
+- **Description**: Docker image to use when spinning up a local TeamEngine container. Accepted values are:
+
+    - `beta` - uses the [ogccite/teamengine-beta:1.0-SNAPSHOT:material-open-in-new:]{: target="blank_" } image.
+      This is the default, as it contains more recent versions of test suites
+    - `production` - uses the
+      [ogccite/teamengine-production:1.0-SNAPSHOT:material-open-in-new:]{: target="blank_" } image
+    - A full image reference, such as `registry.example.com/teamengine:1.2.3` or an image pinned by its digest. This
+      also requires the [teamengine_path](#teamengine_path) input
 
     This input is only relevant when `teamengine_url` is not provided.
 
     Example:
 
     ```yaml
-    use_production_ogccite_teamengine_docker_image: "true"
+    teamengine_image: production
+    ```
+
+
+### `teamengine_path`
+
+- **Required**: No (defaults to not set)
+- **Description**: URL path where TeamEngine is served inside the container, such as `/teamengine`. Required when
+  [teamengine_image](#teamengine_image) is a full image reference, and not accepted otherwise, as the paths of the
+  `beta` and `production` images are already known.
+
+    This input is only relevant when `teamengine_url` is not provided.
+
+    Example:
+
+    ```yaml
+    teamengine_image: registry.example.com/teamengine:1.2.3
+    teamengine_path: /teamengine
+    ```
+
+
+### `container_network`
+
+- **Required**: No (defaults to not set)
+- **Description**: Docker network to attach the TeamEngine container to. This makes other containers on that network
+  reachable by their name, which is useful when the OGC service being tested runs as a docker container, for example
+  as a [service container:material-open-in-new:]{: target="blank_" } of the job. The network of a job's service
+  containers is available in the `job.services.<service_id>.network` context.
+
+    This input is only relevant when `teamengine_url` is not provided.
+
+    Example:
+
+    ```yaml
+    container_network: ${{ job.services.pygeoapi.network }}
+    ```
+
+
+### `container_pull_policy`
+
+- **Required**: No (defaults to `missing`)
+- **Description**: When to pull the TeamEngine docker image. One of:
+
+    - `missing` - pull the image only if it is not available locally. This is the default
+    - `always` - always pull the image. This is useful on self-hosted runners, where an outdated version of an image
+      whose tag is reused, such as the `1.0-SNAPSHOT` tag of the `beta` and `production` images, may be available
+      locally
+    - `never` - never pull the image
+
+    This input is only relevant when `teamengine_url` is not provided.
+
+    Example:
+
+    ```yaml
+    container_pull_policy: always
     ```
 
 
@@ -140,7 +209,10 @@ When run as a GitHub action, ogc-cite-runner expects the following inputs to be 
 - **Description**: URL of the TeamEngine instance to be used for running tests.
 
     If this parameter is not specified then the action will spin up a local
-    TeamEngine docker container and use it for testing.
+    TeamEngine docker container and use it for testing. The container is configured with the
+    [teamengine_image](#teamengine_image), [teamengine_path](#teamengine_path),
+    [container_network](#container_network) and [container_pull_policy](#container_pull_policy) inputs, which
+    cannot be used together with this input.
 
     When providing a value for this option, it can be used in conjunction with
     the `teamengine_username` and `teamengine_password` in order to provide
@@ -451,6 +523,33 @@ jobs:
 ```
 
 
+### Test a service container
+
+When the OGC service being tested runs as a [service container:material-open-in-new:]{: target="blank_" } of the
+job, attach the TeamEngine container to the network of the service containers and refer to the service by its name:
+
+```yaml
+on:
+  push:
+
+jobs:
+
+  perform-cite-testing:
+    runs-on: ubuntu-24.04
+    services:
+      pygeoapi:
+        image: geopython/pygeoapi:latest
+
+    steps:
+      - name: test ogcapi-features compliancy
+        uses: OSGeo/ogc-cite-runner@v0.4.0
+        with:
+          test_suite_identifier: ogcapi-features-1.0
+          test_session_arguments: iut=http://pygeoapi:80
+          container_network: ${{ job.services.pygeoapi.network }}
+```
+
+
 ## Results
 
 The ogc-cite-runner GitHub action stores both:
@@ -487,6 +586,9 @@ Furthermore, the full suite execution results are also shown in the job logs:
 [actions/download-artifact:material-open-in-new:]: https://github.com/actions/download-artifact
 [Dependabot:material-open-in-new:]: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot
 [workflow artifacts:material-open-in-new:]: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/storing-and-sharing-data-from-a-workflow#about-workflow-artifacts
+[service container:material-open-in-new:]: https://docs.github.com/en/actions/use-cases-and-examples/using-containerized-services/about-service-containers
+[ogccite/teamengine-beta:1.0-SNAPSHOT:material-open-in-new:]: https://hub.docker.com/r/ogccite/teamengine-beta
+[ogccite/teamengine-production:1.0-SNAPSHOT:material-open-in-new:]: https://hub.docker.com/r/ogccite/teamengine-production
 
 
 ## Implementation details
@@ -504,14 +606,16 @@ relevant steps consist of calling ogc-cite-runner as a standalone CLI applicatio
 3. Install ogc-cite-runner. Its version is detected from the `.git_archival.txt` file, which GitHub fills in when it
    creates the archive of the action's repository that the runner downloads. This means the version is correct
    regardless of whether the action is referenced by a tag, a branch or a commit SHA
-4. If needed, start a TeamEngine docker container. The container gets a unique name and is published on an
-   ephemeral port on `localhost`
-5. Run ogc-cite-runner multiple times
+4. Run ogc-cite-runner multiple times
 
-    1. The first execution is where the test suite is actually run. The ogc-cite-runner
-       `execute-test-suite-from-github-actions` CLI command is invoked with the `--output-format raw` flag
-       and the raw XML result returned by TeamEngine is stored as `raw-result.xml`. TeamEngine credentials
-       are passed via environment variables rather than CLI flags.
+    1. The first execution is where the test suite is actually run. Each `key=value` entry of the
+       `test_session_arguments` input is converted into a `--suite-input key value` CLI option. Then, when the
+       `teamengine_url` input is provided, the ogc-cite-runner `execute-test-suite` CLI command is invoked.
+       Otherwise, the `execute-test-suite-managed` CLI command is invoked instead, which starts a TeamEngine docker
+       container for the duration of the test run and removes it afterwards. The container gets a unique name and is
+       published on an ephemeral port on `localhost`. In both cases, the command is invoked with the
+       `--output-format raw` flag and the raw XML result returned by TeamEngine is stored as `raw-result.xml`.
+       TeamEngine credentials are passed via environment variables rather than CLI flags.
 
     2. The second execution parses the raw result and outputs a full report to the logs.
        ogc-cite-runner's `parse-result` CLI command is invoked with the `--output-format console` flag. Depending on
@@ -540,10 +644,9 @@ relevant steps consist of calling ogc-cite-runner as a standalone CLI applicatio
        flag. The contents of the Markdown report are generated in accordance with the values of the
        action's `with_failed`, `with_skipped` and `with_passed` input values.
 
-6. Store both the raw execution result and the generated Markdown report as GitHub job artifacts, making them available
+5. Store both the raw execution result and the generated Markdown report as GitHub job artifacts, making them available
    for download
-7. If needed, stop the previously started TeamEngine container
-8. Finally, set the action exit code. This is done by retrieving the exit code that had been stored in 5.2 and using it
+6. Finally, set the action exit code. This is done by retrieving the exit code that had been stored in 4.2 and using it
    to set the overall action exit code. A notice or warning annotation with the test suite result (as given by the
    `passed` field of the JSON report) is also added, regardless of the value of the `exit_with_error` input.
 

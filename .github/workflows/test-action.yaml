@@ -50,8 +50,72 @@ jobs:
       - name: "Shut down simple test server"
         if: always()
         run: |
-          if [ -f server.pid ]; then
+          if [ -f simpleserver.pid ]; then
               echo "Shutting down simpleserver with PID $(cat simpleserver.pid)..."
               kill $(cat simpleserver.pid) || true
               rm simpleserver.pid
           fi
+
+  test_ogc_cite_runner_github_action_invalid_input:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Grab code"
+        uses: actions/checkout@v4.2.2
+      - name: "Test ogc-cite-runner GitHub action with an invalid test session argument"
+        id: test_ogc_cite_runner_github_action
+        continue-on-error: true
+        uses: ./
+        with:
+          test_suite_identifier: ogcapi-features-1.0
+          test_session_arguments: iut
+      - name: "Verify that the action has failed"
+        env:
+          OUTCOME: ${{ steps.test_ogc_cite_runner_github_action.outcome }}
+        run: |
+          if [ "${OUTCOME}" != "failure" ]; then
+              echo "Expected the action to fail, but its outcome was '${OUTCOME}'"
+              exit 1
+          fi
+
+  test_ogc_cite_runner_github_action_container_network:
+    runs-on: ubuntu-24.04
+    env:
+      CONTAINER_NETWORK: ogc-cite-runner-test
+      SIMPLESERVER_PORT: 9092
+    steps:
+      - name: "Grab code"
+        uses: actions/checkout@v4.2.2
+      - name: "Set up Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: ".python-version"
+      - name: "Launch simple test server as a container on a docker network"
+        run: |
+          docker network create "${CONTAINER_NETWORK}"
+          docker run \
+            --detach \
+            --rm \
+            --name simpleserver \
+            --network "${CONTAINER_NETWORK}" \
+            --volume "${GITHUB_WORKSPACE}/tests:/tests:ro" \
+            "python:$(cat .python-version)-slim" \
+            python /tests/simpleserver.py --bind-address 0.0.0.0 --bind-port "${SIMPLESERVER_PORT}"
+      - name: "Test ogc-cite-runner GitHub action"
+        id: test_ogc_cite_runner_github_action
+        uses: ./
+        with:
+          test_suite_identifier: ogcapi-features-1.0
+          test_session_arguments: iut=http://simpleserver:${{ env.SIMPLESERVER_PORT }}
+          container_network: ${{ env.CONTAINER_NETWORK }}
+          container_pull_policy: always
+          exit_with_error: "false"
+      - name: "Verify ogc-cite-runner results"
+        run: |
+          jq '.' <<EOF | python tests/github_action_tests.py -
+          ${{ steps.test_ogc_cite_runner_github_action.outputs.json_report }}
+          EOF
+      - name: "Shut down simple test server"
+        if: always()
+        run: |
+          docker stop simpleserver || true
+          docker network rm "${CONTAINER_NETWORK}" || true
