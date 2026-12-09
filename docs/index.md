@@ -49,18 +49,9 @@ jobs:
 Run the same test suite as a standalone CLI application:
 
 ```shell
-docker pull ogccite/teamengine-beta:1.0-SNAPSHOT
-docker run \
-    --rm \
-    --name=teamengine \
-    --add-host=host.docker.internal:host-gateway \
-    --publish=9080:8080 \
-    ogccite/teamengine-beta:1.0-SNAPSHOT
-
 pipx install ogc-cite-runner
 
-ogc-cite-runner execute-test-suite \
-    http://localhost:9080/te2 \
+ogc-cite-runner execute-test-suite-managed \
     ogcapi-features-1.0 \
     --suite-input iut http://host.docker.internal:5001
 ```

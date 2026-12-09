@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- New `execute-test-suite-managed` command, which starts a teamengine container with docker or podman for the
+  duration of a test run and removes it afterwards
+  ([#42](https://github.com/OSGeo/ogc-cite-runner/issues/42))
+
 
 ## [v0.4.0] - 2026-12-06
 
