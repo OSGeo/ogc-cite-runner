@@ -2,3 +2,7 @@ __pycache__
 _version.py
 
 .idea
+
+# documentation build output
+site/
+.cache/

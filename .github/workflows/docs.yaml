@@ -6,12 +6,14 @@ on:
       - main
     paths:
       - 'docs/**'
+      - 'zensical.toml'
 
   pull_request:
     branches:
       - main
     paths:
       - 'docs/**'
+      - 'zensical.toml'
 
 jobs:
   build-docs:
@@ -36,12 +38,12 @@ jobs:
         run: uv sync --frozen
 
       - name: "Build docs"
-        run: uv run mkdocs build --site-dir built-docs
+        run: uv run zensical build --clean --strict
 
       - name: "Upload docs as artifacts"
         uses: actions/upload-pages-artifact@v3.0.1
         with:
-          path: built-docs/
+          path: site/
 
   deploy-docs:
     if: github.ref == 'refs/heads/main'
