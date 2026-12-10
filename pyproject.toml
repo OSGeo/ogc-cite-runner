@@ -65,8 +65,7 @@ ci = [
 ]
 
 docs = [
-    "mkdocs>=1.6.1,<2.0.0",
-    "mkdocs-material>=9.6.9,<10.0.0",
+    "zensical>=0.1.6,<0.2.0",
 ]
 
 [tool.uv]

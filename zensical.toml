@@ -1,0 +1,49 @@
+[project]
+site_name = "ogc-cite-runner"
+site_url = "https://osgeo.github.io/ogc-cite-runner"
+repo_url = "https://github.com/OSGeo/ogc-cite-runner"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["stylesheets/extra.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "github action" = "running-as-github-action.md" },
+  { "standalone" = "running-as-standalone-cli.md" },
+  { "OGC Test suites" = "ogc-test-suites.md" },
+  { "Development" = "development.md" },
+]
+
+[project.theme]
+variant = "classic"
+logo = "assets/cite-runner-logo-no-text-small.svg"
+favicon = "assets/cite-runner-logo-no-text-small.svg"
+features = [
+  "navigation.instant",
+  "navigation.instant.progress",
+  "navigation.path",
+  "navigation.prune",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "navigation.tracking",
+  "toc.follow",
+  "toc.top",
+]
+
+[project.theme.palette]
+primary = "custom"
+accent = "custom"
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.pymdownx.blocks.caption]
+[project.markdown_extensions.pymdownx.emoji]
+emoji_index = "zensical.extensions.emoji.twemoji"
+emoji_generator = "zensical.extensions.emoji.to_svg"
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.superfences]
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+[project.markdown_extensions.toc]
+permalink = true

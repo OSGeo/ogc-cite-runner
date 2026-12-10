@@ -14,7 +14,7 @@ The standalone application depends on the following third-party projects:
 - [jinja:material-open-in-new:]{: target="blank_" } for output format templates
 - [httpx:material-open-in-new:]{: target="blank_" } for making network requests
 - [lxml:material-open-in-new:]{: target="blank_" } for parsing teamengine responses
-- [mkdocs:material-open-in-new:]{: target="blank_" } for documentation
+- [zensical:material-open-in-new:]{: target="blank_" } for documentation
 
 ### Brief implementation overview
 
@@ -138,18 +138,13 @@ result matches what is expected.
 
 ### Documentation
 
-If you want to work on documentation, you can start the mkdocs server with:
+If you want to work on documentation, you can start the zensical dev server with:
 
  ```shell
- uv run mkdocs serve --livereload
+ uv run zensical serve
  ```
 
-!!! note
-
-    The `--livereload` flag must be passed explicitly due to a [known issue with mkdocs and click](https://github.com/mkdocs/mkdocs/issues/4055)
-    that causes live reload to be silently disabled when omitted.
-
-Now edit files under the `/docs` directory and check whether they match your expected result in the mkdocs dev server,
+Now edit files under the `/docs` directory and check whether they match your expected result in the zensical dev server,
 which would be running at `http://localhost:8000/ogc-cite-runner/`
 
 
@@ -175,7 +170,7 @@ which is set up to run whenever a new tag named `v*` is pushed to the repository
 [httpx:material-open-in-new:]: https://www.python-httpx.org/
 [jinja:material-open-in-new:]: https://jinja.palletsprojects.com/en/stable/
 [lxml:material-open-in-new:]: https://lxml.de/
-[mkdocs:material-open-in-new:]: https://www.mkdocs.org/
+[zensical:material-open-in-new:]: https://zensical.org/
 [pre-commit:material-open-in-new:]: https://pre-commit.com/
 [pydantic:material-open-in-new:]: https://docs.pydantic.dev/latest/
 [teamengine's web API:material-open-in-new:]: https://opengeospatial.github.io/teamengine/users.html
