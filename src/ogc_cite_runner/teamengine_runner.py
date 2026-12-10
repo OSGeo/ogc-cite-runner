@@ -6,7 +6,7 @@ import time
 import typing
 from lxml import etree
 
-import httpx
+import httpx2
 import pydantic
 from rich.console import RenderableType
 
@@ -33,7 +33,7 @@ class SuiteSerializerProtocol(typing.Protocol):
 
 
 def wait_for_teamengine_to_be_ready(
-    client: httpx.Client,
+    client: httpx2.Client,
     teamengine_base_url: str,
     num_attempts: int = 10,
     wait_seconds: int = 10,
@@ -43,7 +43,7 @@ def wait_for_teamengine_to_be_ready(
     while current_attempt <= num_attempts:
         try:
             response = client.get(f"{teamengine_base_url}/")
-        except (httpx.HTTPError, httpx.ConnectError):
+        except (httpx2.HTTPError, httpx2.ConnectError):
             logger.debug("teamengine is not ready yet.")
         else:
             if response.status_code == 200:
@@ -62,7 +62,7 @@ def wait_for_teamengine_to_be_ready(
 
 
 def execute_test_suite(
-    client: httpx.Client,
+    client: httpx2.Client,
     teamengine_base_url: str,
     test_suite_identifier: str,
     *,
@@ -85,17 +85,17 @@ def execute_test_suite(
             },
         )
         response.raise_for_status()
-    except httpx.TimeoutException as exc:
+    except httpx2.TimeoutException as exc:
         raise exceptions.TeamengineTimeoutError(
             f"Timed out waiting for teamengine to finish executing test suite "
             f"{test_suite_identifier!r}"
         ) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         raise exceptions.OgcCiteRunnerException(
             f"Could not execute test suite {test_suite_identifier!r} - teamengine "
             f"responded with HTTP status {exc.response.status_code}"
         ) from exc
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise exceptions.OgcCiteRunnerException(
             f"Could not execute test suite {test_suite_identifier!r}: {exc}"
         ) from exc

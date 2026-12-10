@@ -9,7 +9,7 @@ import typing
 from pathlib import Path
 
 import cyclopts
-import httpx
+import httpx2
 import pydantic
 
 from . import (
@@ -426,7 +426,7 @@ def _execute_test_suite(
     serialization_details: models.SerializationDetails,
 ) -> tuple[models.TestSuiteResult | None, str]:
     logger.debug(f"{locals()=}")
-    client = httpx.Client(timeout=context.network_timeout_seconds)
+    client = httpx2.Client(timeout=context.network_timeout_seconds)
     base_url = teamengine_base_url.strip("/")
     context.status_console.print("Checking if teamengine is ready...")
     if teamengine_runner.wait_for_teamengine_to_be_ready(client, base_url):

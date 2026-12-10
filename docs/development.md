@@ -12,7 +12,7 @@ The standalone application depends on the following third-party projects:
 - [cyclopts:material-open-in-new:]{: target="blank_" } for CLI commands
 - [pydantic:material-open-in-new:]{: target="blank_" } for models
 - [jinja:material-open-in-new:]{: target="blank_" } for output format templates
-- [httpx:material-open-in-new:]{: target="blank_" } for making network requests
+- [httpx2:material-open-in-new:]{: target="blank_" } for making network requests
 - [lxml:material-open-in-new:]{: target="blank_" } for parsing teamengine responses
 - [zensical:material-open-in-new:]{: target="blank_" } for documentation
 
@@ -167,7 +167,7 @@ which is set up to run whenever a new tag named `v*` is pushed to the repository
 [act:material-open-in-new:]: https://nektosact.com/introduction.html
 [docker engine docs:material-open-in-new:]: https://docs.docker.com/reference/cli/docker/container/run/#add-host
 [GitHub actions workflow:material-open-in-new:]: https://github.com/OSGeo/ogc-cite-runner/blob/main/.github/workflows/release.yaml
-[httpx:material-open-in-new:]: https://www.python-httpx.org/
+[httpx2:material-open-in-new:]: https://github.com/pydantic/httpx2
 [jinja:material-open-in-new:]: https://jinja.palletsprojects.com/en/stable/
 [lxml:material-open-in-new:]: https://lxml.de/
 [zensical:material-open-in-new:]: https://zensical.org/
