@@ -18,18 +18,39 @@ inputs:
   teamengine_url:
     required: false
     description: >
-      URL for the teamengine instance to use for running the test suite. If not provided, this will spin up a docker
-      container using one of [ogccite/teamengine-beta:1.0-SNAPSHOT](https://hub.docker.com/r/ogccite/teamengine-beta)
-      or [ogccite/teamengine-production:1.0-SNAPSHOT](https://hub.docker.com/r/ogccite/teamengine-production) image,
-      according to the value of the `use_production_ogccite_teamengine_docker_image` input (see below).
+      URL for the teamengine instance to use for running the test suite. If not provided, this will spin up a
+      teamengine docker container for the duration of the test run, according to the `teamengine_image`,
+      `teamengine_path`, `container_network` and `container_pull_policy` inputs (see below).
       If you specify a custom teamengine URL you may also optionally supply authentication credentials by defining
       them as secrets - Expected secret names are: `teamengine_username` and `teamengine_password` (see below).
-  use_production_ogccite_teamengine_docker_image:
+  teamengine_image:
     required: false
-    default: "false"
+    default: ""
     description: >
-      Whether to use the `ogccite/teamengine-production` docker image instead of `ogccite/teamengine-beta`. The beta
-      image is used by default, as it contains more recent versions of test suites.
+      Docker image providing teamengine. Either `beta`, which stands for
+      [ogccite/teamengine-beta:1.0-SNAPSHOT](https://hub.docker.com/r/ogccite/teamengine-beta), `production`, which
+      stands for [ogccite/teamengine-production:1.0-SNAPSHOT](https://hub.docker.com/r/ogccite/teamengine-production),
+      or a full image reference, which also requires the `teamengine_path` input. Defaults to `beta`, as it contains
+      more recent versions of test suites. Only used when `teamengine_url` is not provided.
+  teamengine_path:
+    required: false
+    default: ""
+    description: >
+      URL path where teamengine is served inside the container. Required when `teamengine_image` is a full image
+      reference, and not accepted otherwise. Only used when `teamengine_url` is not provided.
+  container_network:
+    required: false
+    default: ""
+    description: >
+      Docker network to attach the teamengine container to, which makes other containers on that network reachable by
+      their name, such as the network of a job's service containers, available in the
+      `job.services.<service_id>.network` context. Only used when `teamengine_url` is not provided.
+  container_pull_policy:
+    required: false
+    default: ""
+    description: >
+      When to pull the teamengine image - one of `always`, `missing` or `never`. Defaults to `missing`. Only used when
+      `teamengine_url` is not provided.
   teamengine_username:
     required: false
     default: "ogctest"
@@ -95,8 +116,9 @@ runs:
     # - Nothing is written to the action's own directory (which, when the action is used with `uses: ./`, is the
     #   caller's workspace). The action's source is copied to a private working directory under RUNNER_TEMP, unique to
     #   each invocation of the action, and everything is installed and written there
-    # - The teamengine container gets a unique name and is published on an ephemeral localhost port, so it does not
-    #   clash with the caller's containers or with other invocations of this action in the same job
+    # - The teamengine container is managed by ogc-cite-runner itself, which gives it a unique name and publishes it on
+    #   an ephemeral localhost port, so it does not clash with the caller's containers or with other invocations of
+    #   this action in the same job. ogc-cite-runner also stops and removes the container when the test run ends
     - name: "Prepare working directory"
       id: prepare
       env:
@@ -109,7 +131,6 @@ runs:
         tar --directory "${{ github.action_path }}" --exclude=./.git --exclude=./.venv --create --file - . \
           | tar --directory "${WORK_DIR}/source" --extract --file -
         echo "WORK_DIR=${WORK_DIR}" >> "${GITHUB_OUTPUT}"
-        echo "TEAMENGINE_CONTAINER_NAME=ogc-cite-runner-teamengine-${WORK_DIR##*.}" >> "${GITHUB_OUTPUT}"
         echo "ARTIFACT_NAME=${ARTIFACT_NAME_INPUT:-execution-results-${TEST_SUITE_ID}}" >> "${GITHUB_OUTPUT}"
     - name: "Set up Python"
       id: setup_python
@@ -146,34 +167,14 @@ runs:
             export SETUPTOOLS_SCM_PRETEND_VERSION="0.0.0.dev0"
         fi
         "${UV}" sync --frozen --no-default-groups
-    - name: "Start TEAM engine container"
-      id: start_teamengine
-      if: ${{ !inputs.teamengine_url }}
-      env:
-        USE_PRODUCTION_IMAGE: ${{ inputs.use_production_ogccite_teamengine_docker_image }}
-        CONTAINER_NAME: ${{ steps.prepare.outputs.TEAMENGINE_CONTAINER_NAME }}
-      shell: "bash"
-      run: |
-        if [ "$USE_PRODUCTION_IMAGE" = "true" ]; then
-          TEAMENGINE_IMAGE="ogccite/teamengine-production:1.0-SNAPSHOT"
-        else
-          TEAMENGINE_IMAGE="ogccite/teamengine-beta:1.0-SNAPSHOT"
-        fi
-        docker run \
-          --detach \
-          --rm \
-          --name "${CONTAINER_NAME}" \
-          --add-host=host.docker.internal:host-gateway \
-          --publish 127.0.0.1::8080 \
-          ${TEAMENGINE_IMAGE}
-        HOST_PORT="$(docker port "${CONTAINER_NAME}" 8080/tcp | head -n 1)"
-        echo "TEAMENGINE_HOST_PORT=${HOST_PORT##*:}" >> "${GITHUB_OUTPUT}"
     - name: "Run ogc-cite-runner"
       id: "run_cite_runner"
       env:
         TEAMENGINE_URL_INPUT: ${{ inputs.teamengine_url }}
-        TEAMENGINE_HOST_PORT: ${{ steps.start_teamengine.outputs.TEAMENGINE_HOST_PORT }}
-        USE_PRODUCTION_IMAGE: ${{ inputs.use_production_ogccite_teamengine_docker_image }}
+        TEAMENGINE_IMAGE: ${{ inputs.teamengine_image }}
+        TEAMENGINE_PATH: ${{ inputs.teamengine_path }}
+        CONTAINER_NETWORK: ${{ inputs.container_network }}
+        CONTAINER_PULL_POLICY: ${{ inputs.container_pull_policy }}
         NETWORK_TIMEOUT: ${{ inputs.network_timeout_seconds }}
         TEST_SUITE_ID: ${{ inputs.test_suite_identifier }}
         TEAMENGINE_USERNAME: ${{ inputs.teamengine_username }}
@@ -187,21 +188,45 @@ runs:
       run: |
         cd "${WORK_DIR}/source"
         RAW_PATH="${WORK_DIR}/raw-result.xml"
-        if [ -n "$TEAMENGINE_URL_INPUT" ]; then
-          TEAMENGINE_URL="$TEAMENGINE_URL_INPUT"
-        elif [ "$USE_PRODUCTION_IMAGE" = "true" ]; then
-          TEAMENGINE_URL="http://localhost:${TEAMENGINE_HOST_PORT}/teamengine"
-        else
-          TEAMENGINE_URL="http://localhost:${TEAMENGINE_HOST_PORT}/te2"
-        fi
+        # each 'key=value' test session argument becomes a '--suite-input key value' option, split at the first '='
         read -ra session_args <<< "$TEST_SESSION_ARGS"
+        if [ "${#session_args[@]}" -eq 0 ]; then
+            echo "::error::The test_session_arguments input must not be empty"
+            exit 1
+        fi
+        suite_input_options=()
+        for arg in "${session_args[@]}"; do
+            if [[ "$arg" != *=* ]]; then
+                echo "::error::Invalid test session argument '${arg}' - expected the format key=value"
+                exit 1
+            fi
+            suite_input_options+=(--suite-input "${arg%%=*}" "${arg#*=}")
+        done
+        if [ -n "$TEAMENGINE_URL_INPUT" ]; then
+            for name in TEAMENGINE_IMAGE TEAMENGINE_PATH CONTAINER_NETWORK CONTAINER_PULL_POLICY; do
+                if [ -n "${!name}" ]; then
+                    echo "::error::The ${name,,} input cannot be used together with the teamengine_url input"
+                    exit 1
+                fi
+            done
+            execute_command=(execute-test-suite "$TEAMENGINE_URL_INPUT" "$TEST_SUITE_ID")
+        else
+            execute_command=(execute-test-suite-managed "$TEST_SUITE_ID" --teamengine-image "${TEAMENGINE_IMAGE:-beta}")
+            if [ -n "$TEAMENGINE_PATH" ]; then
+                execute_command+=(--teamengine-path "$TEAMENGINE_PATH")
+            fi
+            if [ -n "$CONTAINER_NETWORK" ]; then
+                execute_command+=(--container-network "$CONTAINER_NETWORK")
+            fi
+            if [ -n "$CONTAINER_PULL_POLICY" ]; then
+                execute_command+=(--container-pull-policy "$CONTAINER_PULL_POLICY")
+            fi
+        fi
         "${UV}" run --no-sync ogc-cite-runner \
             --network-timeout="$NETWORK_TIMEOUT" \
-            execute-test-suite-from-github-actions \
-            "$TEAMENGINE_URL" \
-            "$TEST_SUITE_ID" \
+            "${execute_command[@]}" \
             --output-format=raw \
-            "${session_args[@]}" 1> "${RAW_PATH}"
+            "${suite_input_options[@]}" 1> "${RAW_PATH}"
         if [ $? -ne 0 ]; then
             echo "Unable to use TeamEngine to execute test suite $TEST_SUITE_ID with arguments $TEST_SESSION_ARGS"
             exit 1
@@ -247,12 +272,6 @@ runs:
         path: |
           ${{ steps.run_cite_runner.outputs.RAW_RESULT_OUTPUT_PATH }}
           ${{ steps.run_cite_runner.outputs.MARKDOWN_RESULT_OUTPUT_PATH }}
-    - name: "Stop teamengine container"
-      if: ${{ always() && !inputs.teamengine_url }}
-      shell: "bash"
-      env:
-        CONTAINER_NAME: ${{ steps.prepare.outputs.TEAMENGINE_CONTAINER_NAME }}
-      run: docker stop "${CONTAINER_NAME}" || true
     - name: "Set action exit code"
       shell: "bash"
       env:

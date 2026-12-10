@@ -77,10 +77,6 @@ def _execute(*extra: str) -> list[str]:
     return ["execute-test-suite", _TEAMENGINE_URL, _SUITE, *extra]
 
 
-def _execute_gh(*extra: str) -> list[str]:
-    return ["execute-test-suite-from-github-actions", _TEAMENGINE_URL, _SUITE, *extra]
-
-
 def _execute_managed(*extra: str) -> list[str]:
     return ["execute-test-suite-managed", _SUITE, *extra]
 
@@ -337,16 +333,23 @@ def test_execute_test_suite_missing_arguments(run_cli, recorded_execution):
     assert recorded_execution == []
 
 
-def test_execute_from_github_actions_as_invoked_by_action(run_cli, recorded_execution):
-    # mirrors the invocation in action.yml
+# the suite inputs that the GitHub action builds from its test_session_arguments input
+_ACTION_SUITE_INPUT_FLAGS = (
+    "--suite-input",
+    "iut",
+    "http://host.docker.internal:5000",
+    "--suite-input",
+    "noofcollections",
+    "-1",
+)
+
+
+def test_execute_test_suite_as_invoked_by_action(run_cli, recorded_execution):
+    # mirrors the invocation in action.yml when the teamengine_url input is set
     result = run_cli(
         [
             "--network-timeout=120",
-            *_execute_gh(
-                "--output-format=raw",
-                "iut=http://host.docker.internal:5000",
-                "noofcollections=-1",
-            ),
+            *_execute("--output-format=raw", *_ACTION_SUITE_INPUT_FLAGS),
         ]
     )
     assert result.exit_code == 0
@@ -361,31 +364,40 @@ def test_execute_from_github_actions_as_invoked_by_action(run_cli, recorded_exec
     assert call["context"].network_timeout_seconds == 120
 
 
-def test_execute_from_github_actions_failed_suite_exits_with_error(
-    run_cli, recorded_execution
+def test_execute_managed_as_invoked_by_action(
+    run_cli, recorded_execution, recorded_container
 ):
-    result = run_cli(_execute_gh("iut=http://host:5000"))
-    assert result.exit_code == 1
-
-
-def test_execute_from_github_actions_exit_without_error(run_cli, recorded_execution):
-    result = run_cli(_execute_gh("iut=http://host:5000", "--exit-without-error"))
+    # mirrors the invocation in action.yml when the teamengine_url input is not set
+    result = run_cli(
+        [
+            "--network-timeout=120",
+            *_execute_managed(
+                "--teamengine-image",
+                "beta",
+                "--container-network",
+                "some-network",
+                "--container-pull-policy",
+                "always",
+                "--output-format=raw",
+                *_ACTION_SUITE_INPUT_FLAGS,
+            ),
+        ]
+    )
     assert result.exit_code == 0
-
-
-@pytest.mark.parametrize("unknown_option", ["--with-faild", "-x"])
-def test_execute_from_github_actions_rejects_unknown_option(
-    run_cli, recorded_execution, unknown_option
-):
-    result = run_cli(_execute_gh("iut=http://host:5000", unknown_option))
-    assert result.exit_code != 0
-    assert recorded_execution == []
-
-
-def test_execute_from_github_actions_requires_suite_input(run_cli, recorded_execution):
-    result = run_cli(_execute_gh())
-    assert result.exit_code != 0
-    assert recorded_execution == []
+    container_call = recorded_container[0]
+    assert container_call["image"] == main._KNOWN_TEAMENGINE_IMAGES["beta"]
+    assert container_call["network"] == "some-network"
+    assert container_call["pull_policy"] == teamengine_container.PullPolicy.ALWAYS
+    assert container_call["exited"] is True
+    call = recorded_execution[0]
+    assert call["teamengine_base_url"] == _MANAGED_TEAMENGINE_URL
+    assert call["test_suite_identifier"] == _SUITE
+    assert call["output_format"] == models.OutputFormat.RAW
+    assert call["test_suite_inputs"] == {
+        "iut": ["http://host.docker.internal:5000"],
+        "noofcollections": ["-1"],
+    }
+    assert call["context"].network_timeout_seconds == 120
 
 
 def test_parse_result_from_file(run_cli):
@@ -443,7 +455,6 @@ def test_app_help_lists_commands(run_cli):
     for command in (
         "parse-result",
         "execute-test-suite",
-        "execute-test-suite-from-github-actions",
         "execute-test-suite-managed",
     ):
         assert command in result.stdout
@@ -465,15 +476,6 @@ def test_app_help_lists_commands(run_cli):
                 "--with-failed",
                 "--with-skipped",
                 "--with-passed",
-                "--exit-with-error",
-            ],
-        ),
-        (
-            "execute-test-suite-from-github-actions",
-            [
-                "--teamengine-username",
-                "--teamengine-password",
-                "--output-format",
                 "--exit-with-error",
             ],
         ),

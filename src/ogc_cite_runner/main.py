@@ -288,47 +288,6 @@ def parse_test_result(
 
 
 @app.command
-def execute_test_suite_from_github_actions(
-    teamengine_base_url: _teamengine_base_url_argument,
-    test_suite_identifier: _test_suite_identifier_argument,
-    suite_input: typing.Annotated[
-        list[str],
-        cyclopts.Parameter(
-            help=(
-                "Space-separated list of inputs to be passed to teamengine. Each "
-                "input must be formatted as key=value. Ex: "
-                "iut=http://host.docker.internal:5000 noofcollections=-1"
-            ),
-        ),
-    ],
-    /,
-    *,
-    context: _context_parameter,
-    teamengine_username: _teamengine_username_option = _DEFAULT_TEAMENGINE_USERNAME,
-    teamengine_password: _teamengine_password_option = _DEFAULT_TEAMENGINE_PASSWORD,
-    result_options: ResultOptions = ResultOptions(),
-) -> int:
-    """Execute a CITE test suite via github actions.
-
-    This command presents a simpler interface to run the
-    `execute-test-suite` command, making it easier to run as a github action.
-    """
-    parsed, serialized = _execute_test_suite(
-        context,
-        teamengine_base_url=teamengine_base_url,
-        test_suite_identifier=test_suite_identifier,
-        teamengine_username=teamengine_username,
-        teamengine_password=teamengine_password,
-        test_suite_inputs=_group_suite_inputs(
-            raw_input.partition("=")[::2] for raw_input in suite_input
-        ),
-        output_format=result_options.output_format,
-        serialization_details=result_options.get_result_serialization_details(),
-    )
-    return _finish_execution(context, parsed, serialized, result_options)
-
-
-@app.command
 def execute_test_suite(
     teamengine_base_url: _teamengine_base_url_argument,
     test_suite_identifier: _test_suite_identifier_argument,

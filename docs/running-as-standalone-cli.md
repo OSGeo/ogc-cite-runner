@@ -86,8 +86,8 @@ ogc-cite-runner execute-test-suite-managed \
 ```
 
 !!! NOTE
-    In the above snippet, the service being tested is referred to as `host.docker.internal` rather than `localhost`. 
-    The reason for this incantation is discussed below in the 
+    In the above snippet, the service being tested is referred to as `host.docker.internal` rather than `localhost`.
+    The reason for this incantation is discussed below in the
     [specifying the service being tested](#specifying-the-service-being-tested) section.
 
 
@@ -412,13 +412,6 @@ This command accepts the following subset of the
     > parsed-results.md
     ```
 
-
-### execute-test-suite-from-github-actions
-
-!!! WARNING
-
-    This command provides a simplified interface for use by the ogc-cite-runner GitHub action. For standalone use, the
-    [execute-test-suite-managed command](#execute-test-suite-managed) is preferable.
 
 ## Global options
 
