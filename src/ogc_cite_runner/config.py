@@ -75,8 +75,8 @@ def configure_logging(rich_console: Console, debug: bool) -> None:
         level=logging.DEBUG if debug else logging.WARNING,
         handlers=[RichHandler(console=rich_console, rich_tracebacks=True)],
     )
-    logging.getLogger("httpcore").setLevel(logging.INFO if debug else logging.WARNING)
-    logging.getLogger("httpx").setLevel(logging.INFO if debug else logging.WARNING)
+    logging.getLogger("httpcore2").setLevel(logging.INFO if debug else logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.INFO if debug else logging.WARNING)
 
 
 def get_context(

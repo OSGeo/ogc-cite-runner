@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub action now fails with an error when an entry of the `test_session_arguments` input does not have the
   `key=value` format, or when any of the new teamengine container inputs is used together with `teamengine_url`
 - Documentation is now built with [zensical](https://zensical.org/)
+- Replaced httpx with httpx2
 
 ### Removed
 - `use_production_ogccite_teamengine_docker_image` input of the GitHub action - use `teamengine_image: production`
